@@ -1,0 +1,37 @@
+<div class="p-3">
+  <div class="card-body">
+    <div class="d-flex align-items-center">
+      <input 
+        [(ngModel)]="query" 
+        (keyup.enter)="askAgent()" 
+        type="text" 
+        placeholder="Posez votre question au bot..." 
+        class="form-control me-2" 
+        style="width:80%">
+      <button (click)="askAgent()" class="btn btn-primary me-2" [disabled]="loadingService.isLoading()">
+        <i class="bi bi-search"></i>
+      </button>
+
+      @if(loadingService.isLoading()){
+        <div class="spinner-border text-primary" role="status">
+          <span class="visually-hidden">Loading...</span>
+        </div>
+      }
+    </div>
+  </div>
+
+  @if(errorMessage){
+    <div class="alert alert-danger mx-3 my-2" role="alert">
+      <strong>Erreur :</strong> {{ errorMessage }}
+    </div>
+  }
+
+  <div class="card-body">
+    @if(response$ | async ; as botResponse){
+      @if(botResponse){
+        <markdown [data]="botResponse"></markdown>
+      }
+    }
+  </div>
+
+</div>

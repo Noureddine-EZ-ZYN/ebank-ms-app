@@ -1,1 +1,84 @@
-# ebank-ms-app
+# E-Bank Microservices & AI Agent Application (`ebank-ms-app`)
+
+[![Java](https://img.shields.io/badge/Java-21%2B-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)](https://openjdk.org/)
+[![Spring Boot](https://img.shields.io/badge/Spring_Boot-4.1.1-6DB33F?style=for-the-badge&logo=spring-boot&logoColor=white)](https://spring.io/projects/spring-boot)
+[![Spring Cloud](https://img.shields.io/badge/Spring_Cloud-2025.1.3-6DB33F?style=for-the-badge&logo=spring&logoColor=white)](https://spring.io/projects/spring-cloud)
+[![Spring AI](https://img.shields.io/badge/Spring_AI-1.1.2-green?style=for-the-badge&logo=spring&logoColor=white)](https://spring.io/projects/spring-ai)
+[![Google Gemini](https://img.shields.io/badge/Google_Gemini-GenAI-4285F4?style=for-the-badge&logo=google&logoColor=white)](https://aistudio.google.com/)
+[![MCP](https://img.shields.io/badge/MCP-Model_Context_Protocol-purple?style=for-the-badge)](https://modelcontextprotocol.io/)
+[![Angular](https://img.shields.io/badge/Angular-22%2B-DD0031?style=for-the-badge&logo=angular&logoColor=white)](https://angular.dev/)
+[![Bootstrap](https://img.shields.io/badge/Bootstrap-5.3-7952B3?style=for-the-badge&logo=bootstrap&logoColor=white)](https://getbootstrap.com/)
+
+---
+
+## Présentation du Projet
+
+**ebank-ms-app** est une application bancaire distribuée basée sur une architecture de **microservices** moderne avec **Spring Cloud**, couplée à un **Agent Intelligent conversationnel** propulsé par **Spring AI**, **Google Gemini** et le protocole standard **MCP (Model Context Protocol)**. 
+
+Le système permet la gestion des clients et des comptes bancaires (comptes courants et comptes d'épargne) et offre aux utilisateurs un assistant virtuel capable d'interagir directement avec les microservices métier pour exécuter des requêtes en langage naturel (recherche de comptes, consultation de soldes, etc.).
+
+---
+
+##  Architecture Globale & Structure du Projet
+
+L'application est découpée en plusieurs microservices autonomes orchestrés via un annuaire Eureka et exposés au travers d'une API Gateway unique :
+
+![Structure du Projet](images-readme/project-structure.png)
+
+
+##  Composants du Système
+
+### 1. `discovery-service` (Port: `8761`)
+* **Technologie :** Spring Cloud Netflix Eureka Server.
+* **Rôle :** Serveur d'enregistrement et de découverte dynamique pour l'ensemble des microservices de l'écosystème.
+
+### 2. `gateway-service` (Port: `9999`)
+* **Technologie :** Spring Cloud Gateway (WebFlux réactif).
+* **Rôle :** Point d'entrée unique de l'architecture.
+* **Fonctionnalités :** 
+  * Résolution et routage dynamique des services via Eureka (`DiscoveryClientRouteDefinitionLocator`).
+  * Configuration globale CORS autorisant les requêtes du frontend Angular.
+
+### 3. `customer-service` (Port: `8056`)
+* **Technologie :** Spring Boot, Spring Data JPA, H2 Database, Spring AI MCP Server (`spring-ai-starter-mcp-server-webmvc`).
+* **Rôle :** Gestion des clients de la banque (id, nom, email).
+* **Outils MCP exposés (`@McpTool`) :**
+  * `Get All customers` : Récupération de tous les clients.
+  * `Find a customer by id` : Recherche d'un client par son identifiant.
+  * `Save a new customer` : Enregistrement d'un nouveau client.
+
+### 4. `ebank-service` (Port: `8057`)
+* **Technologie :** Spring Boot, Spring Data JPA, H2 Database, Spring Cloud OpenFeign, Spring AI MCP Server.
+* **Rôle :** Gestion des comptes bancaires (Courant `CURRENT-ACCOUNT`, Épargne `SAVING-ACCOUNT`).
+* **Intégration :** Communication inter-services avec `customer-service` via OpenFeign (`CustomerRestClient`).
+* **Outils MCP exposés (`@McpTool`) :**
+  * `Get all bank accounts` : Liste de tous les comptes bancaires.
+  * `Get a bank account by id` : Détails d'un compte spécifique.
+  * `Save a new bank account` : Création d'un nouveau compte bancaire.
+
+### 5. `ebank-bot` (Port: `8058`)
+* **Technologie :** Spring AI, Google GenAI (`gemini-3.8-flash`), MCP Client (`spring-ai-starter-mcp-client`), ChatMemory Advisor.
+* **Rôle :** Agent conversationnel intelligent.
+* **Fonctionnalités :**
+  * Connexion MCP en temps réel via Streamable HTTP (`/mcp`) vers `customer-service` et `ebank-service`.
+  * Mémoire contextuelle des conversations (`MessageChatMemoryAdvisor`).
+  * Endpoints REST `/chat` et intégrations prêtes pour **Telegram** et **Discord**.
+
+### 6. `angular-front` (Port: `4200`)
+* **Technologie :** Angular 22+, Bootstrap 5, Bootstrap Icons, `ngx-markdown`.
+* **Fonctionnalités :**
+  * Dashboard de consultation des comptes avec gestion réactive des états (Loading, Success, Error).
+  * Interface de chat avec le Bot AI (interrogation en langage naturel et rendu Markdown).
+  * Intercepteur HTTP centralisé pour la gestion dynamique du loader.
+
+---
+
+## Aperçu de l'Interface Utilisateur
+
+### Consultation des comptes bancaires
+Affichage dynamique de la liste des comptes avec leur solde, type et client associé :
+
+![Consultation des Comptes](images-readme/accounts.png)
+
+---
+
