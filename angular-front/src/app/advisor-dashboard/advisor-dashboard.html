@@ -1,0 +1,295 @@
+<div class="container py-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+      <h4 class="mb-1">
+        <i class="bi bi-speedometer2 me-2 text-primary"></i>Tableau de bord conseiller
+      </h4>
+      <p class="text-muted small mb-0">
+        Indicateurs consolidés des demandes de crédit (canaux Angular et Telegram MCP).
+      </p>
+    </div>
+
+    <div class="d-flex align-items-center gap-2">
+      @if (loadingService.isLoading()) {
+        <div class="spinner-border spinner-border-sm text-primary" role="status">
+          <span class="visually-hidden">Loading...</span>
+        </div>
+      }
+      <button type="button" class="btn btn-outline-primary btn-sm" (click)="loadDashboard()">
+        <i class="bi bi-arrow-clockwise me-1"></i>Actualiser
+      </button>
+    </div>
+  </div>
+
+  <!-- Filtre sur la période de dépôt -->
+  <div class="card shadow-sm mb-4">
+    <div class="card-body">
+      <div class="row g-3 align-items-end">
+        <div class="col-md-3">
+          <label for="dateFrom" class="form-label fw-semibold small mb-1">Dépôt à partir du</label>
+          <input
+            id="dateFrom"
+            type="date"
+            class="form-control form-control-sm"
+            [ngModel]="dateFrom()"
+            (ngModelChange)="onDateFromChange($event)">
+        </div>
+
+        <div class="col-md-3">
+          <label for="dateTo" class="form-label fw-semibold small mb-1">Jusqu'au</label>
+          <input
+            id="dateTo"
+            type="date"
+            class="form-control form-control-sm"
+            [ngModel]="dateTo()"
+            (ngModelChange)="onDateToChange($event)">
+        </div>
+
+        <div class="col-md-6">
+          <div class="form-label fw-semibold small mb-1">Période rapide</div>
+          <div class="btn-group btn-group-sm flex-wrap" role="group" aria-label="Filtre période">
+            <button
+              type="button"
+              class="btn"
+              [class.btn-primary]="activePreset() === 'ALL'"
+              [class.btn-outline-secondary]="activePreset() !== 'ALL'"
+              (click)="applyPreset('ALL')">
+              Toutes
+            </button>
+            <button
+              type="button"
+              class="btn"
+              [class.btn-primary]="activePreset() === 'TODAY'"
+              [class.btn-outline-secondary]="activePreset() !== 'TODAY'"
+              (click)="applyPreset('TODAY')">
+              Aujourd'hui
+            </button>
+            <button
+              type="button"
+              class="btn"
+              [class.btn-primary]="activePreset() === 'LAST_7_DAYS'"
+              [class.btn-outline-secondary]="activePreset() !== 'LAST_7_DAYS'"
+              (click)="applyPreset('LAST_7_DAYS')">
+              7 derniers jours
+            </button>
+            <button
+              type="button"
+              class="btn"
+              [class.btn-primary]="activePreset() === 'LAST_30_DAYS'"
+              [class.btn-outline-secondary]="activePreset() !== 'LAST_30_DAYS'"
+              (click)="applyPreset('LAST_30_DAYS')">
+              30 derniers jours
+            </button>
+            <button
+              type="button"
+              class="btn"
+              [class.btn-primary]="activePreset() === 'THIS_MONTH'"
+              [class.btn-outline-secondary]="activePreset() !== 'THIS_MONTH'"
+              (click)="applyPreset('THIS_MONTH')">
+              Ce mois-ci
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Indicateurs KPI -->
+  <div class="row g-3 mb-4">
+    <div class="col-sm-6 col-lg-3">
+      <div class="card border-warning shadow-sm h-100">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center mb-1">
+            <span class="text-muted small fw-semibold">En attente</span>
+            <i class="bi bi-hourglass-split text-warning fs-5"></i>
+          </div>
+          <div class="display-6 fw-bold text-warning" data-testid="kpi-pending">{{ pendingCount() }}</div>
+          <div class="small text-muted">Sur {{ totalCount() }} demande(s) déposée(s)</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-sm-6 col-lg-3">
+      <div class="card border-success shadow-sm h-100">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center mb-1">
+            <span class="text-muted small fw-semibold">Acceptées</span>
+            <i class="bi bi-check-circle-fill text-success fs-5"></i>
+          </div>
+          <div class="display-6 fw-bold text-success" data-testid="kpi-accepted">{{ acceptedCount() }}</div>
+          <div class="small text-muted">Demandes approuvées</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-sm-6 col-lg-3">
+      <div class="card border-danger shadow-sm h-100">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center mb-1">
+            <span class="text-muted small fw-semibold">Refusées</span>
+            <i class="bi bi-x-circle-fill text-danger fs-5"></i>
+          </div>
+          <div class="display-6 fw-bold text-danger" data-testid="kpi-rejected">{{ rejectedCount() }}</div>
+          <div class="small text-muted">Demandes rejetées</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-sm-6 col-lg-3">
+      <div class="card border-info shadow-sm h-100">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center mb-1">
+            <span class="text-muted small fw-semibold">Délai moyen décision</span>
+            <i class="bi bi-stopwatch text-info fs-5"></i>
+          </div>
+          <div class="fs-2 fw-bold text-info" data-testid="kpi-average-delay">{{ formattedAverageDelay() }}</div>
+          <div class="small text-muted">
+            @if (processedCount() > 0) {
+              Calculé sur {{ processedCount() }} demande(s) traitée(s)
+            } @else {
+              Aucune demande traitée sur la période
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  @if (errorMessage()) {
+    <div class="alert alert-danger" role="alert">
+      <i class="bi bi-exclamation-triangle-fill me-2"></i>{{ errorMessage() }}
+    </div>
+  }
+
+  @if (actionMessage()) {
+    <div class="alert alert-success" role="alert">
+      <i class="bi bi-check-circle-fill me-2"></i>{{ actionMessage() }}
+    </div>
+  }
+
+  <!-- Liste des demandes de la période -->
+  <div class="card shadow-sm">
+    <div class="card-header bg-light d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <h5 class="mb-0">
+        <i class="bi bi-table me-2"></i>Demandes sur la période ({{ tableRequests().length }})
+      </h5>
+      <div class="btn-group btn-group-sm" role="group" aria-label="Filtrer par statut">
+        <button
+          type="button"
+          class="btn"
+          [class.btn-dark]="statusFilter() === 'ALL'"
+          [class.btn-outline-secondary]="statusFilter() !== 'ALL'"
+          (click)="statusFilter.set('ALL')">
+          Tous ({{ totalCount() }})
+        </button>
+        <button
+          type="button"
+          class="btn"
+          [class.btn-warning]="statusFilter() === 'PENDING'"
+          [class.btn-outline-secondary]="statusFilter() !== 'PENDING'"
+          (click)="statusFilter.set('PENDING')">
+          En attente ({{ pendingCount() }})
+        </button>
+        <button
+          type="button"
+          class="btn"
+          [class.btn-success]="statusFilter() === 'ACCEPTED'"
+          [class.btn-outline-secondary]="statusFilter() !== 'ACCEPTED'"
+          (click)="statusFilter.set('ACCEPTED')">
+          Acceptées ({{ acceptedCount() }})
+        </button>
+        <button
+          type="button"
+          class="btn"
+          [class.btn-danger]="statusFilter() === 'REJECTED'"
+          [class.btn-outline-secondary]="statusFilter() !== 'REJECTED'"
+          (click)="statusFilter.set('REJECTED')">
+          Refusées ({{ rejectedCount() }})
+        </button>
+      </div>
+    </div>
+
+    <div class="card-body">
+      @if (tableRequests().length === 0) {
+        <p class="text-muted mb-0">Aucune demande de crédit ne correspond aux filtres sélectionnés.</p>
+      } @else {
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0">
+            <thead>
+              <tr>
+                <th>Référence</th>
+                <th>Client</th>
+                <th>Montant</th>
+                <th>Durée</th>
+                <th>Type</th>
+                <th>Déposée le</th>
+                <th>Décision</th>
+                <th>Délai</th>
+                <th>Statut</th>
+                <th>Actions conseiller</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (req of tableRequests(); track req.id) {
+                <tr>
+                  <td><code class="small reference-code">{{ req.id }}</code></td>
+                  <td>{{ getCustomerLabel(req.customerId) }}</td>
+                  <td class="fw-semibold">{{ req.amount | number:'1.2-2' }} MAD</td>
+                  <td>{{ req.durationMonths }} mois</td>
+                  <td>{{ getTypeLabel(req.type) }}</td>
+                  <td class="small">{{ req.createdAt | date:'short' }}</td>
+                  <td class="small">
+                    @if (req.decisionAt) {
+                      {{ req.decisionAt | date:'short' }}
+                    } @else {
+                      <span class="text-muted">—</span>
+                    }
+                  </td>
+                  <td class="small fw-semibold">{{ getRequestDelayLabel(req) }}</td>
+                  <td>
+                    <span class="badge" [class]="getStatusBadgeClass(req.status)">
+                      {{ getStatusLabel(req.status) }}
+                    </span>
+                  </td>
+                  <td style="min-width: 240px;">
+                    @if (req.status === 'PENDING') {
+                      <div class="d-flex flex-column gap-1">
+                        <input
+                          type="text"
+                          class="form-control form-control-sm"
+                          placeholder="Commentaire (optionnel)"
+                          [ngModel]="commentsById()[req.id] || ''"
+                          (ngModelChange)="updateComment(req.id, $event)"
+                          [disabled]="processingId() === req.id">
+                        <div class="d-flex gap-1">
+                          <button
+                            type="button"
+                            class="btn btn-success btn-sm flex-fill"
+                            (click)="acceptRequest(req)"
+                            [disabled]="processingId() === req.id">
+                            <i class="bi bi-check-lg me-1"></i>Accepter
+                          </button>
+                          <button
+                            type="button"
+                            class="btn btn-danger btn-sm flex-fill"
+                            (click)="rejectRequest(req)"
+                            [disabled]="processingId() === req.id">
+                            <i class="bi bi-x-lg me-1"></i>Refuser
+                          </button>
+                        </div>
+                      </div>
+                    } @else {
+                      <span class="small text-muted">
+                        {{ req.decisionComment || 'Traitée' }}
+                      </span>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </div>
+  </div>
+</div>
