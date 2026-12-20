@@ -1,0 +1,234 @@
+<div class="container py-4">
+  @if (!authSession.isAuthenticated()) {
+    <div class="row justify-content-center">
+      <div class="col-md-7 col-lg-6">
+        <div class="card shadow-sm">
+          <div class="card-header bg-primary text-white">
+            <h5 class="mb-0">
+              <i class="bi bi-shield-lock me-2"></i>Connexion à votre espace E-Bank
+            </h5>
+          </div>
+          <div class="card-body">
+            <p class="text-muted">
+              Authentifiez-vous avec votre identité E-Bank avant d'associer votre compte Telegram.
+            </p>
+
+            @if (loginError()) {
+              <div class="alert alert-danger" role="alert">{{ loginError() }}</div>
+            }
+
+            <form [formGroup]="loginForm" (ngSubmit)="loginWithEmail()" novalidate>
+              <div class="mb-3">
+                <label for="loginEmail" class="form-label fw-semibold">Email client E-Bank</label>
+                <input
+                  id="loginEmail"
+                  type="email"
+                  class="form-control"
+                  formControlName="email"
+                  placeholder="Ex: Mohammed@gmail.com"
+                  [class.is-invalid]="loginForm.controls.email.touched && loginForm.controls.email.invalid">
+                @if (loginForm.controls.email.touched && loginForm.controls.email.invalid) {
+                  <div class="invalid-feedback d-block">Veuillez saisir une adresse email valide.</div>
+                }
+              </div>
+              <div class="d-grid">
+                <button type="submit" class="btn btn-primary">
+                  <i class="bi bi-box-arrow-in-right me-1"></i>Se connecter
+                </button>
+              </div>
+            </form>
+
+            @if (customers().length > 0) {
+              <hr class="my-4">
+              <div class="small text-muted mb-2">Accès rapide (comptes E-Bank disponibles) :</div>
+              <div class="d-flex flex-wrap gap-2">
+                @for (customer of customers(); track customer.id) {
+                  <button
+                    type="button"
+                    class="btn btn-outline-secondary btn-sm"
+                    (click)="selectAuthenticatedCustomer(customer)">
+                    <i class="bi bi-person me-1"></i>{{ customer.name }} (#{{ customer.id }})
+                  </button>
+                }
+              </div>
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+  } @else {
+    @let customer = authSession.currentCustomer()!;
+    <div class="row g-4">
+      <div class="col-12">
+        <div class="alert alert-light border d-flex flex-wrap justify-content-between align-items-center gap-2 mb-0">
+          <div>
+            <span class="badge text-bg-success me-2">Session authentifiée</span>
+            <strong>{{ customer.name }}</strong> · {{ customer.email }} · Client #{{ customer.id }}
+          </div>
+          <button type="button" class="btn btn-sm btn-outline-danger" (click)="logout()">
+            <i class="bi bi-box-arrow-right me-1"></i>Se déconnecter
+          </button>
+        </div>
+      </div>
+
+      @if (errorMessage()) {
+        <div class="col-12">
+          <div class="alert alert-danger mb-0" role="alert">
+            <i class="bi bi-exclamation-triangle-fill me-2"></i>{{ errorMessage() }}
+          </div>
+        </div>
+      }
+
+      @if (linkStatus()?.linked) {
+        @let status = linkStatus()!;
+        <div class="col-lg-8">
+          <div class="card border-success shadow-sm">
+            <div class="card-header bg-success text-white d-flex justify-content-between align-items-center">
+              <h5 class="mb-0">
+                <i class="bi bi-telegram me-2"></i>Compte Telegram associé
+              </h5>
+              <span class="badge text-bg-light text-success">Vérifié</span>
+            </div>
+            <div class="card-body">
+              <dl class="row mb-3">
+                <dt class="col-sm-4">Identité E-Bank</dt>
+                <dd class="col-sm-8">{{ status.customerName }} (Client #{{ status.customerId }})</dd>
+
+                <dt class="col-sm-4">Chat ID Telegram</dt>
+                <dd class="col-sm-8"><code>{{ status.telegramChatId }}</code></dd>
+
+                @if (status.telegramUsername) {
+                  <dt class="col-sm-4">Nom d'utilisateur</dt>
+                  <dd class="col-sm-8">&#64;{{ status.telegramUsername }}</dd>
+                }
+
+                @if (status.linkedAt) {
+                  <dt class="col-sm-4">Associé le</dt>
+                  <dd class="col-sm-8">{{ status.linkedAt | date:'medium' }}</dd>
+                }
+              </dl>
+
+              <div class="alert alert-info mb-3">
+                <i class="bi bi-chat-dots me-1"></i>
+                Vous pouvez maintenant déposer une demande de crédit sur Telegram via MCP, par exemple :
+                <div class="mt-1 fw-semibold">« Je veux demander un crédit de 15000 MAD sur 24 mois »</div>
+              </div>
+
+              <button
+                type="button"
+                class="btn btn-outline-danger"
+                (click)="unlinkAccount()"
+                [disabled]="busy()">
+                <i class="bi bi-link-45deg me-1"></i>Dissocier ce compte Telegram
+              </button>
+            </div>
+          </div>
+        </div>
+      } @else {
+        <div class="col-lg-7">
+          <div class="card shadow-sm h-100">
+            <div class="card-header bg-primary text-white">
+              <h5 class="mb-0">
+                <i class="bi bi-telegram me-2"></i>Associer via un code de liaison (recommandé)
+              </h5>
+            </div>
+            <div class="card-body">
+              <p class="text-muted">
+                Générez un code temporaire puis envoyez-le au chatbot Telegram pour lier votre compte Telegram à
+                <strong>{{ customer.name }}</strong> (#{{ customer.id }}).
+              </p>
+
+              <button
+                type="button"
+                class="btn btn-primary mb-3"
+                (click)="generateCode()"
+                [disabled]="busy()">
+                <i class="bi bi-key me-1"></i>Générer un code d'association
+              </button>
+
+              @if (linkStatus()?.linkCode; as code) {
+                <div class="border border-primary rounded p-3 bg-light">
+                  <div class="small text-muted mb-1">Envoyez cette commande à votre bot Telegram :</div>
+                  <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                    <code class="fs-5 fw-bold bg-white px-3 py-1 rounded border">/link {{ code }}</code>
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-outline-primary"
+                      (click)="copyLinkCommand(code)">
+                      <i class="bi" [class.bi-clipboard]="!copiedCode()" [class.bi-clipboard-check]="copiedCode()"></i>
+                      {{ copiedCode() ? 'Copié' : 'Copier' }}
+                    </button>
+                  </div>
+
+                  @if (deepLinkUrl(); as url) {
+                    <div class="mb-2">
+                      <a [href]="url" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-info text-white">
+                        <i class="bi bi-telegram me-1"></i>Ouvrir dans Telegram
+                      </a>
+                    </div>
+                  }
+
+                  <div class="d-flex justify-content-between align-items-center small text-muted mt-2">
+                    <span>En attente de confirmation depuis Telegram...</span>
+                    <button type="button" class="btn btn-link btn-sm p-0" (click)="refreshStatus()">
+                      Actualiser
+                    </button>
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+        </div>
+
+        <div class="col-lg-5">
+          <div class="card shadow-sm h-100">
+            <div class="card-header bg-light">
+              <h5 class="mb-0">
+                <i class="bi bi-hash me-2"></i>Ou via votre Chat ID Telegram
+              </h5>
+            </div>
+            <div class="card-body">
+              <p class="small text-muted">
+                Si vous connaissez déjà votre Chat ID (commande <code>/myid</code> sur Telegram), vous pouvez
+                l'associer directement :
+              </p>
+
+              <form [formGroup]="directLinkForm" (ngSubmit)="submitDirectLink()" novalidate>
+                <div class="mb-3">
+                  <label for="telegramChatId" class="form-label fw-semibold">Chat ID Telegram</label>
+                  <input
+                    id="telegramChatId"
+                    type="number"
+                    min="1"
+                    class="form-control"
+                    formControlName="telegramChatId"
+                    placeholder="Ex: 123456789"
+                    [class.is-invalid]="directLinkForm.controls.telegramChatId.touched && directLinkForm.controls.telegramChatId.invalid">
+                  @if (directLinkForm.controls.telegramChatId.touched && directLinkForm.controls.telegramChatId.invalid) {
+                    <div class="invalid-feedback d-block">Veuillez saisir un Chat ID numérique positif.</div>
+                  }
+                </div>
+
+                <div class="mb-3">
+                  <label for="telegramUsername" class="form-label fw-semibold">Nom d'utilisateur Telegram (optionnel)</label>
+                  <input
+                    id="telegramUsername"
+                    type="text"
+                    class="form-control"
+                    formControlName="telegramUsername"
+                    placeholder="Ex: mohammed_dev">
+                </div>
+
+                <div class="d-grid">
+                  <button type="submit" class="btn btn-outline-primary" [disabled]="busy()">
+                    <i class="bi bi-link me-1"></i>Associer directement
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      }
+    </div>
+  }
+</div>

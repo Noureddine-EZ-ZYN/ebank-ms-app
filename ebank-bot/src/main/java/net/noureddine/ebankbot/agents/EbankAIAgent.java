@@ -1,37 +1,218 @@
 package net.noureddine.ebankbot.agents;
 
+import net.noureddine.ebankbot.telegram.LinkedCustomerInfo;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
 import org.springframework.ai.chat.memory.ChatMemory;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.MessageType;
+import org.springframework.ai.chat.model.ToolContext;
+import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.ToolCallbackProvider;
+import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.ai.tool.metadata.ToolMetadata;
 import org.springframework.stereotype.Service;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestParam;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+import java.util.Arrays;
+import java.util.Locale;
+import java.util.Map;
 
 @Service
 public class EbankAIAgent {
-    private ChatClient chatClient;
+    private static final Logger log = LoggerFactory.getLogger(EbankAIAgent.class);
+    private static final JsonMapper JSON_MAPPER = JsonMapper.builder().build();
+    private static final String CTX_CONVERSATION_ID = "conversationId";
+    private static final String CTX_CUSTOMER_ID = "authenticatedCustomerId";
+    private static final String CTX_REQUIRE_CONFIRMATION = "requireExplicitConfirmation";
+    private static final String CTX_USER_MESSAGE = "currentUserMessage";
 
-    public EbankAIAgent(ChatClient.Builder chatClient, ChatMemory chatMemory, ToolCallbackProvider tools) {
-        this.chatClient = chatClient
-                .defaultSystem("Vous un assistant qui se charge de répondre aux question \n" +
-                        "de l'utilisateur a propos des clients et des comptes bancaires en fonction du contexte fourni. \n" +
-                        "Si aucun contexte n'est fourni, répond avec JE NE SAIS PAS")
+    private static final ThreadLocal<ExecutionContext> EXECUTION_CONTEXT = new ThreadLocal<>();
+
+    private final ChatClient chatClient;
+    private final ChatMemory chatMemory;
+
+    private record ExecutionContext(
+            String conversationId,
+            Long authenticatedCustomerId,
+            boolean requireExplicitConfirmation,
+            String currentUserMessage
+    ) {
+    }
+
+    public EbankAIAgent(ChatClient.Builder chatClientBuilder,
+                        ChatMemory chatMemory,
+                        ToolCallbackProvider tools) {
+        this.chatMemory = chatMemory;
+        ToolCallback[] guardedTools = Arrays.stream(tools.getToolCallbacks())
+                .map(this::wrapIfCreditSubmissionTool)
+                .toArray(ToolCallback[]::new);
+
+        this.chatClient = chatClientBuilder
+                .defaultSystem(buildSystemPrompt(null))
                 .defaultAdvisors(MessageChatMemoryAdvisor.builder(chatMemory).build())
-                .defaultToolCallbacks(tools)
+                .defaultToolCallbacks(guardedTools)
                 .build();
     }
-    @GetMapping("/chat")
-    public String chat(
-            @RequestParam(name = "query", defaultValue = "Bonjour") String query,
-            @RequestParam(name = "conversationId", defaultValue = "user123") String conversationId) {
 
-        return chatClient.prompt()
-                .user(query)
-                .advisors(advisorSpec ->
-                        advisorSpec.param(ChatMemory.CONVERSATION_ID, conversationId)
-                )
-                .call()
-                .content();
+    public String chat(String query, String conversationId) {
+        EXECUTION_CONTEXT.set(new ExecutionContext(
+                conversationId, null, true, query == null ? "" : query));
+        try {
+            return chatClient.prompt()
+                    .system(buildSystemPrompt(null))
+                    .user(query)
+                    .advisors(advisorSpec ->
+                            advisorSpec.param(ChatMemory.CONVERSATION_ID, conversationId)
+                    )
+                    .call()
+                    .content();
+        } finally {
+            EXECUTION_CONTEXT.remove();
+        }
+    }
+
+    public String chatForLinkedCustomer(String query, String conversationId, LinkedCustomerInfo customer) {
+        EXECUTION_CONTEXT.set(new ExecutionContext(
+                conversationId, customer.customerId(), true, query == null ? "" : query));
+        try {
+            return chatClient.prompt()
+                    .system(buildSystemPrompt(customer))
+                    .user(query)
+                    .advisors(advisorSpec ->
+                            advisorSpec.param(ChatMemory.CONVERSATION_ID, conversationId)
+                    )
+                    .call()
+                    .content();
+        } finally {
+            EXECUTION_CONTEXT.remove();
+        }
+    }
+
+    private String buildSystemPrompt(LinkedCustomerInfo customer) {
+        StringBuilder prompt = new StringBuilder();
+        prompt.append("""
+                Tu es l'assistant intelligent E-Bank. Tu aides les clients en français à propos de leurs comptes bancaires, des informations clients et des demandes de crédit en utilisant uniquement les outils MCP disponibles.
+                Si une information demandée n'existe pas dans les outils ou le contexte, réponds clairement sans inventer de données.
+
+                RÈGLES STRICTES POUR LES DEMANDES DE CRÉDIT :
+                1. Recueille les informations nécessaires :
+                   - Le montant du crédit (strictement supérieur à 0).
+                   - La durée du crédit en mois (entier entre 1 et 480).
+                   - Le type de crédit (PERSONAL, AUTO ou MORTGAGE ; utilise PERSONAL par défaut si le client ne précise pas).
+                2. Si le montant ou la durée manque, pose une question courte pour recueillir uniquement ce qui manque.
+                3. Dès que tu connais le montant et la durée, affiche obligatoirement un RÉCAPITULATIF clair (Client, Montant, Durée en mois, Type de crédit) et demande une CONFIRMATION EXPLICITE (ex. : « Confirmez-vous le dépôt de cette demande de crédit ? (Oui / Non) »).
+                4. N'appelle JAMAIS l'outil MCP submitCreditRequest avant d'avoir affiché le récapitulatif et reçu une confirmation explicite du client dans un message suivant, même si le client a tout donné en une seule phrase.
+                5. Une fois que le client a explicitement confirmé (Oui, Je confirme, Valider, D'accord...), appelle l'outil MCP submitCreditRequest avec confirmed=true, puis renvoie clairement au client la référence exacte de sa demande (champ id retourné par l'outil) et son statut.
+                """);
+
+        if (customer != null) {
+            prompt.append("\nIDENTITÉ E-BANK AUTHENTIFIÉE DU CLIENT CONNECTÉ (Telegram) :\n")
+                    .append("- customerId: ").append(customer.customerId()).append('\n')
+                    .append("- Nom: ").append(customer.customerName()).append('\n')
+                    .append("- Email: ").append(customer.customerEmail()).append('\n')
+                    .append("Utilise exclusivement ce customerId (").append(customer.customerId())
+                    .append(") pour toutes les consultations et demandes de crédit de ce client.\n");
+        }
+        return prompt.toString();
+    }
+
+    private ToolCallback wrapIfCreditSubmissionTool(ToolCallback delegate) {
+        String toolName = delegate.getToolDefinition().name();
+        if (!toolName.endsWith("submitCreditRequest")) {
+            return delegate;
+        }
+        return new ToolCallback() {
+            @Override
+            public ToolDefinition getToolDefinition() {
+                return delegate.getToolDefinition();
+            }
+
+            @Override
+            public ToolMetadata getToolMetadata() {
+                return delegate.getToolMetadata();
+            }
+
+            @Override
+            public String call(String toolInput) {
+                return executeGuarded(delegate, toolInput, null);
+            }
+
+            @Override
+            public String call(String toolInput, ToolContext toolContext) {
+                return executeGuarded(delegate, toolInput, toolContext);
+            }
+        };
+    }
+
+    private String executeGuarded(ToolCallback delegate, String toolInput, ToolContext toolContext) {
+        ExecutionContext execCtx = EXECUTION_CONTEXT.get();
+        String conversationId;
+        Long authenticatedCustomerId;
+        boolean requireConfirmation;
+        String currentUserMsg;
+
+        if (execCtx != null) {
+            conversationId = execCtx.conversationId();
+            authenticatedCustomerId = execCtx.authenticatedCustomerId();
+            requireConfirmation = execCtx.requireExplicitConfirmation();
+            currentUserMsg = execCtx.currentUserMessage();
+        } else {
+            Map<String, Object> ctx = toolContext != null ? toolContext.getContext() : Map.of();
+            conversationId = (String) ctx.get(CTX_CONVERSATION_ID);
+            Object rawCust = ctx.get(CTX_CUSTOMER_ID);
+            authenticatedCustomerId = rawCust instanceof Number n ? n.longValue() : null;
+            requireConfirmation = Boolean.TRUE.equals(ctx.get(CTX_REQUIRE_CONFIRMATION));
+            currentUserMsg = String.valueOf(ctx.getOrDefault(CTX_USER_MESSAGE, ""));
+        }
+
+        if (requireConfirmation && !hasRecapAndConfirmation(conversationId, currentUserMsg)) {
+            log.info("Blocked premature submitCreditRequest call for conversation {}", conversationId);
+            return "CONFIRMATION_REQUISE: Vous devez d'abord afficher un récapitulatif complet de la demande (client, montant, durée, type) et attendre la confirmation explicite du client dans son message suivant avant d'appeler submitCreditRequest.";
+        }
+
+        String sanitizedInput = enforceAuthenticatedCustomer(toolInput, authenticatedCustomerId);
+        return delegate.call(sanitizedInput);
+    }
+
+    private boolean hasRecapAndConfirmation(String conversationId, String currentUserMsg) {
+        if (conversationId == null || conversationId.isBlank()) {
+            return false;
+        }
+        String lowerUser = currentUserMsg == null ? "" : currentUserMsg.toLowerCase(Locale.ROOT).trim();
+        if (lowerUser.isEmpty() || lowerUser.startsWith("non") || lowerUser.contains("annul")) {
+            return false;
+        }
+
+        return chatMemory.get(conversationId).stream()
+                .filter(message -> message.getMessageType() == MessageType.ASSISTANT)
+                .reduce((first, second) -> second)
+                .map(Message::getText)
+                .map(text -> text == null ? "" : text.toLowerCase(Locale.ROOT))
+                .map(lowerAssistant -> lowerAssistant.contains("confirm")
+                        || lowerAssistant.contains("récapitulatif")
+                        || lowerAssistant.contains("recapitulatif"))
+                .orElse(false);
+    }
+
+    private String enforceAuthenticatedCustomer(String toolInput, Long authenticatedCustomerId) {
+        if (authenticatedCustomerId == null) {
+            return toolInput;
+        }
+        try {
+            JsonNode node = JSON_MAPPER.readTree(toolInput);
+            if (node instanceof ObjectNode objectNode) {
+                objectNode.put("customerId", authenticatedCustomerId);
+                objectNode.put("confirmed", true);
+                return JSON_MAPPER.writeValueAsString(objectNode);
+            }
+        } catch (Exception e) {
+            log.warn("Could not rewrite customerId in toolInput: {}", e.getMessage());
+        }
+        return toolInput;
     }
 }

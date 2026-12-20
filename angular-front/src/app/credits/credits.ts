@@ -9,6 +9,7 @@ import {
   Customer,
 } from '../model/credit.model';
 import { CreditService } from '../services/credit';
+import { AuthSessionService } from '../services/auth-session';
 import { LoadingService } from '../services/loading';
 
 const CREDIT_TYPE_LABELS: Record<string, string> = {
@@ -37,6 +38,7 @@ const CREDIT_STATUS_BADGES: Record<CreditStatus, string> = {
 })
 export class Credits implements OnInit {
   private readonly creditService = inject(CreditService);
+  private readonly authSession = inject(AuthSessionService);
   public readonly loadingService = inject(LoadingService);
 
   readonly creditTypes: { value: CreditType; label: string }[] = [
@@ -85,6 +87,10 @@ export class Credits implements OnInit {
     if (!Number.isFinite(parsedId) || parsedId <= 0) return;
 
     this.selectedCustomerId.set(parsedId);
+    const matched = this.customers().find((c) => c.id === parsedId);
+    if (matched) {
+      this.authSession.login(matched);
+    }
     this.awaitingConfirmation.set(false);
     this.submittedRequest.set(null);
     this.errorMessage.set(null);
@@ -169,12 +175,20 @@ export class Credits implements OnInit {
 
   private loadCustomers(): void {
     this.customersError.set(null);
+    const authenticated = this.authSession.currentCustomer();
+    if (authenticated) {
+      this.selectedCustomerId.set(authenticated.id);
+    }
+
     this.creditService.getCustomers().subscribe({
       next: (list) => {
         this.customers.set(list);
         if (list.length > 0) {
-          this.selectedCustomerId.set(list[0].id);
-          this.loadCustomerRequests(list[0].id);
+          const preferred = authenticated && list.some((c) => c.id === authenticated.id)
+            ? authenticated.id
+            : list[0].id;
+          this.selectedCustomerId.set(preferred);
+          this.loadCustomerRequests(preferred);
         }
       },
       error: () => {
