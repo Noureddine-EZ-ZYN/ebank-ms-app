@@ -15,7 +15,7 @@
 
 **ebank-ms-app** est une application bancaire distribuée basée sur une architecture de **microservices** moderne avec **Spring Cloud**, couplée à un **Agent Intelligent conversationnel** propulsé par **Spring AI**, **Google Gemini** et le protocole standard **MCP (Model Context Protocol)**. 
 
-Le système permet la gestion des clients et des comptes bancaires (comptes courants et comptes d'épargne) et offre aux utilisateurs un assistant virtuel capable d'interagir directement avec les microservices métier pour exécuter des requêtes en langage naturel (recherche de comptes, consultation de soldes, etc.).
+Le système permet la gestion des clients, des comptes bancaires (comptes courants et comptes d'épargne) et des demandes de crédit (création, consultation, acceptation et refus), et offre aux utilisateurs un assistant virtuel capable d'interagir directement avec les microservices métier pour exécuter des requêtes en langage naturel (recherche de comptes, consultation de soldes, etc.).
 
 ---
 
@@ -37,6 +37,7 @@ L'application est découpée en plusieurs microservices autonomes orchestrés vi
 * **Rôle :** Point d'entrée unique de l'architecture.
 * **Fonctionnalités :** 
   * Résolution et routage dynamique des services via Eureka (`DiscoveryClientRouteDefinitionLocator`).
+  * Route explicite `/credits/**` vers `credit-service` (`lb://CREDIT-SERVICE`).
   * Configuration globale CORS autorisant les requêtes du frontend Angular.
 
 ### 3. `customer-service` (Port: `8056`)
@@ -56,7 +57,20 @@ L'application est découpée en plusieurs microservices autonomes orchestrés vi
   * `Get a bank account by id` : Détails d'un compte spécifique.
   * `Save a new bank account` : Création d'un nouveau compte bancaire.
 
-### 5. `ebank-bot` (Port: `8058`)
+### 5. `credit-service` (Port: `8059`)
+* **Technologie :** Spring Boot, Spring Data JPA, H2 Database (base dédiée `credit-db`), Bean Validation, Spring Cloud Netflix Eureka Client.
+* **Rôle :** Gestion du cycle de vie des demandes de crédit via l'entité `CreditRequest` (client, montant, durée, type, statut, date de décision, commentaire).
+* **Statuts :** `PENDING` → `ACCEPTED` ou `REJECTED`. Une demande déjà traitée ne peut plus être acceptée ou refusée (HTTP `409`).
+* **API REST exposées :**
+  * `POST /credits` : Création d'une demande de crédit (statut initial `PENDING`).
+  * `GET /credits` : Consultation de toutes les demandes (filtre optionnel `?status=PENDING|ACCEPTED|REJECTED`).
+  * `GET /credits/{id}` : Consultation d'une demande par son identifiant.
+  * `GET /credits/customer/{customerId}` : Demandes d'un client.
+  * `PUT /credits/{id}/accept` : Acceptation d'une demande (commentaire optionnel).
+  * `PUT /credits/{id}/reject` : Refus d'une demande (commentaire optionnel).
+* **Accès :** Directement sur le port `8059`, via Eureka (`/CREDIT-SERVICE/**`) ou via la Gateway (`http://localhost:9999/credits/**`).
+
+### 6. `ebank-bot` (Port: `8058`)
 * **Technologie :** Spring AI, Google GenAI (`gemini-3.8-flash`), MCP Client (`spring-ai-starter-mcp-client`), ChatMemory Advisor.
 * **Rôle :** Agent conversationnel intelligent.
 * **Fonctionnalités :**
@@ -64,7 +78,7 @@ L'application est découpée en plusieurs microservices autonomes orchestrés vi
   * Mémoire contextuelle des conversations (`MessageChatMemoryAdvisor`).
   * Endpoints REST `/chat` et intégrations prêtes pour **Telegram** et **Discord**.
 
-### 6. `angular-front` (Port: `4200`)
+### 7. `angular-front` (Port: `4200`)
 * **Technologie :** Angular 22+, Bootstrap 5, Bootstrap Icons, `ngx-markdown`.
 * **Fonctionnalités :**
   * Dashboard de consultation des comptes avec gestion réactive des états (Loading, Success, Error).

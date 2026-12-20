@@ -12,6 +12,12 @@ spring:
                   - "*"
                 allowedHeaders:
                   - "*"
+          routes:
+            # Route explicite vers credit-service (découverte via Eureka)
+            - id: credit-service
+              uri: lb://CREDIT-SERVICE
+              predicates:
+                - Path=/credits/**
 
 
 
