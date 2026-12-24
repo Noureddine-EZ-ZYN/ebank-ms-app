@@ -1,8 +1,10 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
 import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { Credits } from './credits';
 import { CreditService } from '../services/credit';
+import { AuthSessionService } from '../services/auth-session';
 import { CreditRequest, Customer } from '../model/credit.model';
 
 describe('Credits', () => {
@@ -38,7 +40,15 @@ describe('Credits', () => {
 
     await TestBed.configureTestingModule({
       imports: [Credits],
-      providers: [{ provide: CreditService, useValue: creditServiceMock }],
+      providers: [
+        { provide: CreditService, useValue: creditServiceMock },
+        {
+          provide: AuthSessionService,
+          useValue: {
+            currentCustomer: signal<Customer | null>(mockCustomers[0]),
+          },
+        },
+      ],
     }).compileComponents();
 
     fixture = TestBed.createComponent(Credits);

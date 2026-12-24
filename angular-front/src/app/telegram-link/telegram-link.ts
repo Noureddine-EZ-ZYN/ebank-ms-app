@@ -1,7 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Customer } from '../model/credit.model';
 import { TelegramBotInfo, TelegramLinkStatus } from '../model/telegram.model';
 import { AuthSessionService } from '../services/auth-session';
 import { TelegramLinkService } from '../services/telegram-link';
@@ -17,11 +16,9 @@ export class TelegramLink implements OnInit {
   private readonly telegramLinkService = inject(TelegramLinkService);
   public readonly authSession = inject(AuthSessionService);
 
-  readonly customers = signal<Customer[]>([]);
   readonly linkStatus = signal<TelegramLinkStatus | null>(null);
   readonly botInfo = signal<TelegramBotInfo | null>(null);
   readonly errorMessage = signal<string | null>(null);
-  readonly loginError = signal<string | null>(null);
   readonly busy = signal<boolean>(false);
   readonly copiedCode = signal<boolean>(false);
 
@@ -34,13 +31,6 @@ export class TelegramLink implements OnInit {
       return null;
     }
     return `https://t.me/${info.botUsername}?start=${encodeURIComponent(status.linkCode)}`;
-  });
-
-  readonly loginForm = new FormGroup({
-    email: new FormControl<string>('', {
-      nonNullable: true,
-      validators: [Validators.required, Validators.email],
-    }),
   });
 
   readonly directLinkForm = new FormGroup({
@@ -57,43 +47,22 @@ export class TelegramLink implements OnInit {
   }
 
   ngOnInit(): void {
-    this.loadCustomers();
     const customer = this.authSession.currentCustomer();
     if (customer) {
       this.refreshStatusAndBotInfo(customer.id);
     }
   }
 
-  loginWithEmail(): void {
-    this.loginError.set(null);
-    if (this.loginForm.invalid) {
-      this.loginForm.markAllAsTouched();
-      return;
-    }
-
-    const email = this.loginForm.controls.email.value.trim().toLowerCase();
-    const match = this.customers().find((c) => c.email.toLowerCase() === email);
-    if (!match) {
-      this.loginError.set('Aucun client E-Bank trouvé avec cet email.');
-      return;
-    }
-
-    this.selectAuthenticatedCustomer(match);
-  }
-
-  selectAuthenticatedCustomer(customer: Customer): void {
-    this.loginError.set(null);
-    this.errorMessage.set(null);
-    this.authSession.login(customer);
-    this.refreshStatusAndBotInfo(customer.id);
+  login(): void {
+    void this.authSession.login();
   }
 
   logout(): void {
     this.stopPolling();
-    this.authSession.logout();
     this.linkStatus.set(null);
     this.errorMessage.set(null);
     this.directLinkForm.reset({ telegramChatId: null, telegramUsername: '' });
+    void this.authSession.logout();
   }
 
   generateCode(): void {
@@ -188,15 +157,6 @@ export class TelegramLink implements OnInit {
     navigator.clipboard.writeText(`/link ${code}`).then(() => {
       this.copiedCode.set(true);
       setTimeout(() => this.copiedCode.set(false), 2000);
-    });
-  }
-
-  private loadCustomers(): void {
-    this.authSession.getCustomers().subscribe({
-      next: (list) => this.customers.set(list),
-      error: () => {
-        this.loginError.set('Impossible de charger la liste des clients E-Bank.');
-      },
     });
   }
 

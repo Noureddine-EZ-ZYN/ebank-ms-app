@@ -99,8 +99,4 @@ export class Customers implements OnInit {
       },
     });
   }
-
-  selectAsConnected(customer: Customer): void {
-    this.authSession.login(customer);
-  }
 }

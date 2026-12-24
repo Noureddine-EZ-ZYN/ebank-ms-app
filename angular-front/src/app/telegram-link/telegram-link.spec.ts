@@ -16,7 +16,6 @@ describe('TelegramLink', () => {
   let authSessionMock: {
     currentCustomer: ReturnType<typeof signal<Customer | null>>;
     isAuthenticated: () => boolean;
-    getCustomers: ReturnType<typeof vi.fn>;
     login: ReturnType<typeof vi.fn>;
     logout: ReturnType<typeof vi.fn>;
   };
@@ -29,9 +28,11 @@ describe('TelegramLink', () => {
     getBotInfo: ReturnType<typeof vi.fn>;
   };
 
-  const mockCustomers: Customer[] = [
-    { id: 1, name: 'Mohammed', email: 'Mohammed@gmail.com' },
-  ];
+  const connectedCustomer: Customer = {
+    id: 1,
+    name: 'Mohammed',
+    email: 'Mohammed@gmail.com',
+  };
 
   const unlinkedStatus: TelegramLinkStatus = {
     customerId: 1,
@@ -51,8 +52,7 @@ describe('TelegramLink', () => {
     authSessionMock = {
       currentCustomer: currentCustomerSignal,
       isAuthenticated: () => currentCustomerSignal() !== null,
-      getCustomers: vi.fn().mockReturnValue(of(mockCustomers)),
-      login: vi.fn((c: Customer) => currentCustomerSignal.set(c)),
+      login: vi.fn(),
       logout: vi.fn(() => currentCustomerSignal.set(null)),
     };
 
@@ -78,31 +78,31 @@ describe('TelegramLink', () => {
 
     fixture = TestBed.createComponent(TelegramLink);
     component = fixture.componentInstance;
-    fixture.detectChanges();
-    await fixture.whenStable();
   });
 
-  it('should authenticate customer by email and load link status', () => {
-    component.loginForm.setValue({ email: 'mohammed@gmail.com' });
-    component.loginWithEmail();
+  it('should delegate login to Keycloak when unauthenticated', () => {
     fixture.detectChanges();
 
-    expect(authSessionMock.login).toHaveBeenCalledWith(mockCustomers[0]);
-    expect(telegramLinkServiceMock.getLinkStatus).toHaveBeenCalledWith(1);
+    component.login();
+
+    expect(authSessionMock.login).toHaveBeenCalled();
   });
 
-  it('should generate Telegram link code for authenticated session', () => {
-    component.selectAuthenticatedCustomer(mockCustomers[0]);
+  it('should load link status and generate Telegram link code for authenticated session', () => {
+    currentCustomerSignal.set(connectedCustomer);
+    fixture.detectChanges();
     component.generateCode();
     fixture.detectChanges();
 
+    expect(telegramLinkServiceMock.getLinkStatus).toHaveBeenCalledWith(1);
     expect(telegramLinkServiceMock.generateCode).toHaveBeenCalledWith(1);
     expect(component.linkStatus()?.linkCode).toBe('EBK-XYZ123');
     expect(component.deepLinkUrl()).toBe('https://t.me/ebank_test_bot?start=EBK-XYZ123');
   });
 
   it('should link directly using Telegram chat ID', () => {
-    component.selectAuthenticatedCustomer(mockCustomers[0]);
+    currentCustomerSignal.set(connectedCustomer);
+    fixture.detectChanges();
     component.directLinkForm.setValue({ telegramChatId: 555444, telegramUsername: 'mohammed' });
     component.submitDirectLink();
     fixture.detectChanges();

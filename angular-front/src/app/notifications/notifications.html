@@ -38,28 +38,34 @@
         <label for="notificationCustomer" class="form-label fw-semibold mb-0 text-nowrap">
           Client connecté :
         </label>
-        @if (customers().length > 0) {
-          <select
-            id="notificationCustomer"
-            class="form-select form-select-sm"
-            style="max-width: 360px"
-            [ngModel]="selectedCustomerId()"
-            (ngModelChange)="onCustomerChange($event)">
-            @for (customer of customers(); track customer.id) {
-              <option [ngValue]="customer.id">
-                #{{ customer.id }} — {{ customer.name }} ({{ customer.email }})
-              </option>
-            }
-          </select>
-        } @else {
-          <input
-            id="notificationCustomer"
-            type="number"
-            min="1"
-            class="form-control form-control-sm"
-            style="max-width: 140px"
-            [ngModel]="selectedCustomerId()"
-            (ngModelChange)="onCustomerChange($event)">
+        @if (authSession.isAdvisor()) {
+          @if (customers().length > 0) {
+            <select
+              id="notificationCustomer"
+              class="form-select form-select-sm"
+              style="max-width: 360px"
+              [ngModel]="selectedCustomerId()"
+              (ngModelChange)="onCustomerChange($event)">
+              @for (customer of customers(); track customer.id) {
+                <option [ngValue]="customer.id">
+                  #{{ customer.id }} — {{ customer.name }} ({{ customer.email }})
+                </option>
+              }
+            </select>
+          } @else {
+            <input
+              id="notificationCustomer"
+              type="number"
+              min="1"
+              class="form-control form-control-sm"
+              style="max-width: 140px"
+              [ngModel]="selectedCustomerId()"
+              (ngModelChange)="onCustomerChange($event)">
+          }
+        } @else if (selectedCustomer(); as customer) {
+          <span class="badge text-bg-light border">
+            #{{ customer.id }} — {{ customer.name }} ({{ customer.email }})
+          </span>
         }
       </div>
 

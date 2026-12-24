@@ -10,48 +10,13 @@
           </div>
           <div class="card-body">
             <p class="text-muted">
-              Authentifiez-vous avec votre identité E-Bank avant d'associer votre compte Telegram.
+              Authentifiez-vous avec votre identité E-Bank (Keycloak) avant d'associer votre compte Telegram.
             </p>
-
-            @if (loginError()) {
-              <div class="alert alert-danger" role="alert">{{ loginError() }}</div>
-            }
-
-            <form [formGroup]="loginForm" (ngSubmit)="loginWithEmail()" novalidate>
-              <div class="mb-3">
-                <label for="loginEmail" class="form-label fw-semibold">Email client E-Bank</label>
-                <input
-                  id="loginEmail"
-                  type="email"
-                  class="form-control"
-                  formControlName="email"
-                  placeholder="Ex: Mohammed@gmail.com"
-                  [class.is-invalid]="loginForm.controls.email.touched && loginForm.controls.email.invalid">
-                @if (loginForm.controls.email.touched && loginForm.controls.email.invalid) {
-                  <div class="invalid-feedback d-block">Veuillez saisir une adresse email valide.</div>
-                }
-              </div>
-              <div class="d-grid">
-                <button type="submit" class="btn btn-primary">
-                  <i class="bi bi-box-arrow-in-right me-1"></i>Se connecter
-                </button>
-              </div>
-            </form>
-
-            @if (customers().length > 0) {
-              <hr class="my-4">
-              <div class="small text-muted mb-2">Accès rapide (comptes E-Bank disponibles) :</div>
-              <div class="d-flex flex-wrap gap-2">
-                @for (customer of customers(); track customer.id) {
-                  <button
-                    type="button"
-                    class="btn btn-outline-secondary btn-sm"
-                    (click)="selectAuthenticatedCustomer(customer)">
-                    <i class="bi bi-person me-1"></i>{{ customer.name }} (#{{ customer.id }})
-                  </button>
-                }
-              </div>
-            }
+            <div class="d-grid">
+              <button type="button" class="btn btn-primary" (click)="login()">
+                <i class="bi bi-box-arrow-in-right me-1"></i>Se connecter avec Keycloak
+              </button>
+            </div>
           </div>
         </div>
       </div>

@@ -26,7 +26,7 @@ describe('Notifications', () => {
   let authSessionMock: {
     currentCustomer: ReturnType<typeof signal<Customer | null>>;
     getCustomers: ReturnType<typeof vi.fn>;
-    login: ReturnType<typeof vi.fn>;
+    isAdvisor: () => boolean;
   };
 
   const mockNotifications: CreditNotification[] = [
@@ -101,7 +101,7 @@ describe('Notifications', () => {
       getCustomers: vi.fn().mockReturnValue(
         of([{ id: 1, name: 'Mohammed', email: 'Mohammed@gmail.com' }])
       ),
-      login: vi.fn((c: Customer) => currentCustomerSignal.set(c)),
+      isAdvisor: () => false,
     };
 
     await TestBed.configureTestingModule({

@@ -14,40 +14,23 @@
         </div>
 
         <div class="card-body">
-          <!-- Client connecté -->
-          <div class="mb-3 p-3 bg-light rounded border">
-            <label for="connectedCustomer" class="form-label fw-semibold mb-1">
-              Client connecté
-            </label>
-            @if (customers().length > 0) {
-              <select
-                id="connectedCustomer"
-                class="form-select"
-                [ngModel]="selectedCustomerId()"
-                (ngModelChange)="onCustomerChange($event)"
-                [disabled]="awaitingConfirmation() || submitting()">
-                @for (customer of customers(); track customer.id) {
-                  <option [ngValue]="customer.id">
-                    #{{ customer.id }} — {{ customer.name }} ({{ customer.email }})
-                  </option>
-                }
-              </select>
-            } @else {
-              <div class="input-group">
-                <span class="input-group-text">ID Client</span>
-                <input
-                  id="connectedCustomer"
-                  type="number"
-                  min="1"
-                  class="form-control"
-                  [ngModel]="selectedCustomerId()"
-                  (ngModelChange)="onCustomerChange($event)"
-                  [disabled]="awaitingConfirmation() || submitting()">
-              </div>
-              @if (customersError()) {
-                <div class="form-text text-warning">{{ customersError() }}</div>
+          <!-- Client connecté (identité issue du jeton Keycloak) -->
+          <div class="mb-3 p-3 bg-light rounded border d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+              <div class="small text-muted mb-1">Client connecté</div>
+              @if (authSession.currentCustomer(); as customer) {
+                <strong>{{ customer.name }}</strong>
+                <span> · {{ customer.email }} · Client #{{ customer.id }}</span>
+              } @else if (selectedCustomer(); as customer) {
+                <strong>{{ customer.name }}</strong>
+                <span> · {{ customer.email }} · Client #{{ customer.id }}</span>
+              } @else {
+                <span>Client #{{ selectedCustomerId() }}</span>
               }
-            }
+            </div>
+            <span class="badge text-bg-success">
+              <i class="bi bi-shield-check me-1"></i>Session Keycloak
+            </span>
           </div>
 
           @if (errorMessage()) {

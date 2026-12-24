@@ -38,7 +38,7 @@ const CREDIT_STATUS_BADGES: Record<CreditStatus, string> = {
 })
 export class Credits implements OnInit {
   private readonly creditService = inject(CreditService);
-  private readonly authSession = inject(AuthSessionService);
+  public readonly authSession = inject(AuthSessionService);
   public readonly loadingService = inject(LoadingService);
 
   readonly creditTypes: { value: CreditType; label: string }[] = [
@@ -61,7 +61,9 @@ export class Credits implements OnInit {
   readonly historyError = signal<string | null>(null);
 
   readonly selectedCustomer = computed(
-    () => this.customers().find((c) => c.id === this.selectedCustomerId()) ?? null
+    () =>
+      this.customers().find((c) => c.id === this.selectedCustomerId()) ??
+      this.authSession.currentCustomer()
   );
 
   readonly creditForm = new FormGroup({
@@ -87,10 +89,6 @@ export class Credits implements OnInit {
     if (!Number.isFinite(parsedId) || parsedId <= 0) return;
 
     this.selectedCustomerId.set(parsedId);
-    const matched = this.customers().find((c) => c.id === parsedId);
-    if (matched) {
-      this.authSession.login(matched);
-    }
     this.awaitingConfirmation.set(false);
     this.submittedRequest.set(null);
     this.errorMessage.set(null);

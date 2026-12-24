@@ -75,14 +75,12 @@ export class Notifications implements OnInit {
   }
 
   onCustomerChange(customerId: number | string): void {
+    if (!this.authSession.isAdvisor()) return;
+
     const parsedId = Number(customerId);
     if (!Number.isFinite(parsedId) || parsedId <= 0) return;
 
     this.selectedCustomerId.set(parsedId);
-    const matched = this.customers().find((c) => c.id === parsedId);
-    if (matched) {
-      this.authSession.login(matched);
-    }
     this.loadNotifications(parsedId);
   }
 

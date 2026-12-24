@@ -11,4 +11,12 @@ import { AuthSessionService } from './services/auth-session';
 export class App {
   protected readonly title = signal('angular-front');
   public readonly authSession = inject(AuthSessionService);
+
+  login(): void {
+    void this.authSession.login();
+  }
+
+  logout(): void {
+    void this.authSession.logout();
+  }
 }
