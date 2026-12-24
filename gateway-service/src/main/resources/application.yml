@@ -3,15 +3,6 @@ spring:
     gateway:
       server:
         webflux:
-          globalcors:
-            cors-configurations:
-              '[/**]':
-                allowedOrigins:
-                  - "*"
-                allowedMethods:
-                  - "*"
-                allowedHeaders:
-                  - "*"
           routes:
             # Route explicite vers credit-service (découverte via Eureka)
             - id: credit-service
