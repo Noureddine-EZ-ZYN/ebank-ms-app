@@ -6,6 +6,7 @@ import net.noureddine.creditservice.events.CreditEvent;
 import net.noureddine.creditservice.events.CreditEventType;
 import net.noureddine.creditservice.exceptions.CreditRequestAlreadyProcessedException;
 import net.noureddine.creditservice.service.CreditService;
+import net.noureddine.creditservice.support.TestJwtConfig;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -16,10 +17,16 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
 import org.springframework.kafka.test.EmbeddedKafkaBroker;
 import org.springframework.kafka.test.context.EmbeddedKafka;
 import org.springframework.kafka.test.utils.KafkaTestUtils;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
@@ -36,6 +43,12 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = {
         "spring.cloud.discovery.enabled=false",
@@ -47,6 +60,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
         topics = {"credit-created-events", "credit-decision-events"},
         bootstrapServersProperty = "spring.kafka.bootstrap-servers"
 )
+@AutoConfigureMockMvc
+@Import(TestJwtConfig.class)
 class CreditServiceApplicationTests {
 
     @Autowired
@@ -60,6 +75,9 @@ class CreditServiceApplicationTests {
 
     @Autowired
     private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private MockMvc mockMvc;
 
     private Consumer<String, String> createdConsumer;
     private Consumer<String, String> decisionConsumer;
@@ -83,6 +101,8 @@ class CreditServiceApplicationTests {
     @Test
     void contextLoads() {
     }
+
+    // --- Tests metier / Kafka existants ---
 
     @Test
     void submitCreditRequestRequiresConfirmationAndPublishesTelegramCreationEvent() {
@@ -178,6 +198,170 @@ class CreditServiceApplicationTests {
             createdKeys.add(rec.key());
         }
         assertTrue(!createdKeys.contains(rolledBackId));
+    }
+
+    // --- Tests securite OAuth2 / droits serveur ---
+
+    @Test
+    void unauthenticatedRequestsAreRejectedWith401() throws Exception {
+        mockMvc.perform(get("/credits"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/credits/customer/1"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/credits")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(newCreditPayload(1L)))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(put("/credits/some-id/accept")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"comment\":\"ok\"}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void clientCannotCreateCreditRequestForAnotherCustomer() throws Exception {
+        mockMvc.perform(post("/credits")
+                        .with(clientJwt(1L))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(newCreditPayload(2L)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void clientCanCreateOwnCreditRequestAndServerUsesJwtIdentity() throws Exception {
+        mockMvc.perform(post("/credits")
+                        .with(clientJwt(1L))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(newCreditPayload(1L)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").isNotEmpty())
+                .andExpect(jsonPath("$.customerId").value(1))
+                .andExpect(jsonPath("$.status").value("PENDING"));
+    }
+
+    @Test
+    void clientCanOnlyReadOwnCreditRequests() throws Exception {
+        CreditRequest own = createPendingRequest(1L);
+        CreditRequest other = createPendingRequest(2L);
+
+        mockMvc.perform(get("/credits/{id}", own.getId()).with(clientJwt(1L)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(own.getId()));
+
+        mockMvc.perform(get("/credits/{id}", other.getId()).with(clientJwt(1L)))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/credits/customer/{customerId}", 1L).with(clientJwt(1L)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].customerId").value(1));
+
+        mockMvc.perform(get("/credits/customer/{customerId}", 2L).with(clientJwt(1L)))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/credits").with(clientJwt(1L)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void clientCannotProcessCreditDecision() throws Exception {
+        CreditRequest pending = createPendingRequest(1L);
+
+        mockMvc.perform(put("/credits/{id}/accept", pending.getId())
+                        .with(clientJwt(1L))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"comment\":\"decision interdite\"}"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(put("/credits/{id}/reject", pending.getId())
+                        .with(clientJwt(1L))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"comment\":\"decision interdite\"}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void clientWithoutCustomerIdClaimIsForbidden() throws Exception {
+        JwtRequestPostProcessor clientWithoutCustomerId = jwt()
+                .authorities(new SimpleGrantedAuthority("ROLE_CLIENT"))
+                .jwt(token -> token.claim("preferred_username", "client-sans-id"));
+
+        mockMvc.perform(get("/credits/customer/1").with(clientWithoutCustomerId))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/credits")
+                        .with(clientWithoutCustomerId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(newCreditPayload(1L)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void advisorCanListAndProcessCreditRequestsButCannotCreate() throws Exception {
+        CreditRequest pending = createPendingRequest(2L);
+
+        mockMvc.perform(get("/credits").with(advisorJwt()))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/credits/customer/{customerId}", 2L).with(advisorJwt()))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/credits/{id}", pending.getId()).with(advisorJwt()))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(put("/credits/{id}/accept", pending.getId())
+                        .with(advisorJwt())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"comment\":\"Dossier valide\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACCEPTED"));
+
+        mockMvc.perform(post("/credits")
+                        .with(advisorJwt())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(newCreditPayload(1L)))
+                .andExpect(status().isForbidden());
+    }
+
+    // --- Helpers ---
+
+    private CreditRequest createPendingRequest(Long customerId) {
+        return creditService.createCreditRequest(CreditRequest.builder()
+                .customerId(customerId)
+                .amount(new BigDecimal("10000.00"))
+                .durationMonths(24)
+                .type("PERSONAL")
+                .build(), "ANGULAR");
+    }
+
+    private static JwtRequestPostProcessor clientJwt(long customerId) {
+        return jwt()
+                .authorities(new SimpleGrantedAuthority("ROLE_CLIENT"))
+                .jwt(token -> token
+                        .claim("preferred_username", "client" + customerId)
+                        .claim("customer_id", customerId)
+                        .claim("realm_access", Map.of("roles", List.of("CLIENT"))));
+    }
+
+    private static JwtRequestPostProcessor advisorJwt() {
+        return jwt()
+                .authorities(new SimpleGrantedAuthority("ROLE_CONSEILLER"))
+                .jwt(token -> token
+                        .claim("preferred_username", "conseiller")
+                        .claim("realm_access", Map.of("roles", List.of("CONSEILLER"))));
+    }
+
+    private static String newCreditPayload(Long customerId) {
+        return """
+                {
+                  "customerId": %d,
+                  "amount": 12000.00,
+                  "durationMonths": 24,
+                  "type": "PERSONAL"
+                }
+                """.formatted(customerId);
     }
 
     private Consumer<String, String> createConsumer(String groupId, String topic) {
