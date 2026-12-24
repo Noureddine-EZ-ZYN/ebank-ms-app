@@ -1,6 +1,8 @@
 package net.noureddine.ebankbot.telegram;
 
+import net.noureddine.ebankbot.security.BotTokenProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
@@ -12,8 +14,12 @@ import java.util.Optional;
 @Service
 public class CustomerLinkClient {
     private final RestClient restClient;
+    private final BotTokenProvider tokenProvider;
 
-    public CustomerLinkClient(@Value("${customer.service.url:http://localhost:8056}") String customerServiceUrl) {
+    public CustomerLinkClient(
+            @Value("${customer.service.url:http://localhost:8056}") String customerServiceUrl,
+            BotTokenProvider tokenProvider) {
+        this.tokenProvider = tokenProvider;
         this.restClient = RestClient.builder()
                 .baseUrl(customerServiceUrl)
                 .build();
@@ -23,6 +29,7 @@ public class CustomerLinkClient {
         try {
             LinkedCustomerInfo info = restClient.get()
                     .uri("/telegram-links/by-chat/{chatId}", chatId)
+                    .header(HttpHeaders.AUTHORIZATION, bearer())
                     .retrieve()
                     .body(LinkedCustomerInfo.class);
             if (info != null && info.linked()) {
@@ -43,6 +50,7 @@ public class CustomerLinkClient {
 
         return restClient.post()
                 .uri("/telegram-links/verify")
+                .header(HttpHeaders.AUTHORIZATION, bearer())
                 .body(body)
                 .retrieve()
                 .body(LinkedCustomerInfo.class);
@@ -51,7 +59,12 @@ public class CustomerLinkClient {
     public void unlinkByChatId(Long chatId) {
         restClient.delete()
                 .uri("/telegram-links/by-chat/{chatId}", chatId)
+                .header(HttpHeaders.AUTHORIZATION, bearer())
                 .retrieve()
                 .toBodilessEntity();
+    }
+
+    private String bearer() {
+        return "Bearer " + tokenProvider.getAccessToken();
     }
 }

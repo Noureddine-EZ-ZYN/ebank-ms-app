@@ -39,6 +39,8 @@ public class SecurityConfig {
                 .authorizeExchange(exchange -> exchange
                         .pathMatchers("/actuator/health", "/actuator/info").permitAll()
                         .pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        // Le chatbot est reserve aux utilisateurs E-Bank (pas au compte technique BOT).
+                        .pathMatchers("/EBANK-BOT/**").hasAnyRole("CLIENT", "CONSEILLER")
                         .anyExchange().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))

@@ -7,7 +7,10 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.reactive.server.WebTestClient;
+
+import java.util.List;
 
 import static org.springframework.security.test.web.reactive.server.SecurityMockServerConfigurers.mockJwt;
 
@@ -63,6 +66,14 @@ class GatewayServiceApplicationTests {
                 .get().uri("/credits")
                 .exchange()
                 .expectStatus().is5xxServerError();
+    }
+
+    @Test
+    void chatbotRouteRejectsTechnicalBotToken() {
+        webTestClient.mutateWith(mockJwt().authorities(List.of(new SimpleGrantedAuthority("ROLE_BOT"))))
+                .get().uri("/EBANK-BOT/chat")
+                .exchange()
+                .expectStatus().isForbidden();
     }
 
     @Test

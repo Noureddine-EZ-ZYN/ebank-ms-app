@@ -57,8 +57,8 @@ describe('Credits', () => {
     await fixture.whenStable();
   });
 
-  it('should load customers and select the first connected customer', () => {
-    expect(creditServiceMock.getCustomers).toHaveBeenCalled();
+  it('should load credit requests for the customer from the Keycloak session', () => {
+    expect(creditServiceMock.getCustomers).not.toHaveBeenCalled();
     expect(component.selectedCustomerId()).toBe(1);
     expect(creditServiceMock.getCustomerCreditRequests).toHaveBeenCalledWith(1);
   });

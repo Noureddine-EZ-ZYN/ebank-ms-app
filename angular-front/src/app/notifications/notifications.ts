@@ -29,7 +29,9 @@ export class Notifications implements OnInit {
   readonly markingAll = signal<boolean>(false);
 
   readonly selectedCustomer = computed(
-    () => this.customers().find((c) => c.id === this.selectedCustomerId()) ?? null
+    () =>
+      this.customers().find((c) => c.id === this.selectedCustomerId()) ??
+      this.authSession.currentCustomer()
   );
 
   readonly unreadCount = computed(
@@ -70,7 +72,9 @@ export class Notifications implements OnInit {
     if (authenticated) {
       this.selectedCustomerId.set(authenticated.id);
     }
-    this.loadCustomers();
+    if (this.authSession.isAdvisor()) {
+      this.loadCustomers();
+    }
     this.loadNotifications(this.selectedCustomerId());
   }
 
@@ -178,6 +182,9 @@ export class Notifications implements OnInit {
   }
 
   private loadCustomers(): void {
+    if (!this.authSession.isAdvisor()) {
+      return;
+    }
     this.authSession.getCustomers().subscribe({
       next: (list) => {
         this.customers.set(list);

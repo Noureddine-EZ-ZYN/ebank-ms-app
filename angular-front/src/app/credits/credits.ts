@@ -6,7 +6,6 @@ import {
   CreditRequest,
   CreditStatus,
   CreditType,
-  Customer,
 } from '../model/credit.model';
 import { CreditService } from '../services/credit';
 import { AuthSessionService } from '../services/auth-session';
@@ -47,9 +46,7 @@ export class Credits implements OnInit {
     { value: 'MORTGAGE', label: 'Crédit immobilier (MORTGAGE)' },
   ];
 
-  readonly customers = signal<Customer[]>([]);
   readonly selectedCustomerId = signal<number>(1);
-  readonly customersError = signal<string | null>(null);
 
   readonly awaitingConfirmation = signal<boolean>(false);
   readonly submitting = signal<boolean>(false);
@@ -60,11 +57,7 @@ export class Credits implements OnInit {
   readonly customerRequests = signal<CreditRequest[]>([]);
   readonly historyError = signal<string | null>(null);
 
-  readonly selectedCustomer = computed(
-    () =>
-      this.customers().find((c) => c.id === this.selectedCustomerId()) ??
-      this.authSession.currentCustomer()
-  );
+  readonly selectedCustomer = computed(() => this.authSession.currentCustomer());
 
   readonly creditForm = new FormGroup({
     amount: new FormControl<number | null>(null, [Validators.required, Validators.min(0.01)]),
@@ -81,7 +74,11 @@ export class Credits implements OnInit {
   });
 
   ngOnInit(): void {
-    this.loadCustomers();
+    const authenticated = this.authSession.currentCustomer();
+    if (authenticated) {
+      this.selectedCustomerId.set(authenticated.id);
+    }
+    this.loadCustomerRequests(this.selectedCustomerId());
   }
 
   onCustomerChange(customerId: number | string): void {
@@ -169,33 +166,6 @@ export class Credits implements OnInit {
 
   getStatusBadgeClass(status: CreditStatus): string {
     return CREDIT_STATUS_BADGES[status] ?? 'text-bg-secondary';
-  }
-
-  private loadCustomers(): void {
-    this.customersError.set(null);
-    const authenticated = this.authSession.currentCustomer();
-    if (authenticated) {
-      this.selectedCustomerId.set(authenticated.id);
-    }
-
-    this.creditService.getCustomers().subscribe({
-      next: (list) => {
-        this.customers.set(list);
-        if (list.length > 0) {
-          const preferred = authenticated && list.some((c) => c.id === authenticated.id)
-            ? authenticated.id
-            : list[0].id;
-          this.selectedCustomerId.set(preferred);
-          this.loadCustomerRequests(preferred);
-        }
-      },
-      error: () => {
-        this.customersError.set(
-          'Impossible de charger la liste des clients. Vous pouvez saisir un identifiant client manuellement.'
-        );
-        this.loadCustomerRequests(this.selectedCustomerId());
-      },
-    });
   }
 
   private loadCustomerRequests(customerId: number): void {

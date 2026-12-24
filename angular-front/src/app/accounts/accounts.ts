@@ -136,6 +136,10 @@ export class Accounts implements OnInit {
       this.accountForm.patchValue({ customerId: authenticated.id });
     }
 
+    if (!this.authSession.isAdvisor()) {
+      return;
+    }
+
     this.authSession.getCustomers().subscribe({
       next: (list) => {
         this.customers.set(list);

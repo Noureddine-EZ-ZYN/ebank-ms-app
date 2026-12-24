@@ -64,6 +64,15 @@
         "clientRole": false,
         "containerId": "a1b2c3d4-0000-4000-8000-000000000001",
         "attributes": {}
+      },
+      {
+        "id": "a1b2c3d4-0000-4000-8000-000000000013",
+        "name": "BOT",
+        "description": "Compte technique du chatbot : acces MCP et verification des liaisons Telegram",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "a1b2c3d4-0000-4000-8000-000000000001",
+        "attributes": {}
       }
     ],
     "client": {}
@@ -128,6 +137,36 @@
           }
         }
       ]
+    },
+    {
+      "id": "a1b2c3d4-0000-4000-8000-000000000030",
+      "clientId": "ebank-bot",
+      "name": "E-Bank Bot (compte technique)",
+      "description": "Client confidentiel du chatbot pour les appels MCP et la verification Telegram",
+      "enabled": true,
+      "alwaysDisplayInConsole": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "ebank-bot-secret",
+      "redirectUris": [],
+      "webOrigins": [],
+      "notBefore": 0,
+      "bearerOnly": false,
+      "consentRequired": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "publicClient": false,
+      "frontchannelLogout": false,
+      "protocol": "openid-connect",
+      "attributes": {
+        "oidc.ciba.grant.enabled": "false",
+        "oauth2.device.authorization.grant.enabled": "false"
+      },
+      "authenticationFlowBindingOverrides": {},
+      "fullScopeAllowed": true,
+      "nodeReRegistrationTimeout": -1,
+      "protocolMappers": []
     }
   ],
   "users": [
@@ -247,6 +286,20 @@
       ],
       "realmRoles": [
         "CONSEILLER"
+      ],
+      "clientRoles": {},
+      "groups": []
+    },
+    {
+      "id": "a1b2c3d4-0000-4000-8000-000000000105",
+      "username": "service-account-ebank-bot",
+      "enabled": true,
+      "emailVerified": false,
+      "serviceAccountClientId": "ebank-bot",
+      "attributes": {},
+      "credentials": [],
+      "realmRoles": [
+        "BOT"
       ],
       "clientRoles": {},
       "groups": []

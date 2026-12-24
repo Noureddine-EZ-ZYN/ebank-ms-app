@@ -100,6 +100,12 @@ public class NotificationService {
         return notificationRepository.countByCustomerIdAndReadFalse(customerId);
     }
 
+    public Notification getNotificationById(String id) {
+        return notificationRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Notification introuvable: " + id));
+    }
+
     @Transactional
     public Notification markAsRead(String id) {
         Notification notification = notificationRepository.findById(id)

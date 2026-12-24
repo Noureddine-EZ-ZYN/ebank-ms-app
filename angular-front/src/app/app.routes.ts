@@ -12,7 +12,7 @@ import { authGuard, homeRedirectGuard, roleGuard } from './guards/auth.guard';
 export const routes: Routes = [
   { path: '', canActivate: [homeRedirectGuard], children: [] },
   { path: 'forbidden', component: Forbidden },
-  { path: 'customers', component: Customers, canActivate: [authGuard] },
+  { path: 'customers', component: Customers, canActivate: [authGuard, roleGuard('CONSEILLER')] },
   { path: 'accounts', component: Accounts, canActivate: [authGuard] },
   { path: 'credits', component: Credits, canActivate: [authGuard, roleGuard('CLIENT')] },
   { path: 'notifications', component: Notifications, canActivate: [authGuard] },

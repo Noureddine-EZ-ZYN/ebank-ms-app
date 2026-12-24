@@ -1,16 +1,17 @@
 package net.noureddine.notificationservice;
 
-import net.noureddine.notificationservice.controllers.NotificationRestController;
 import net.noureddine.notificationservice.entities.Notification;
 import net.noureddine.notificationservice.events.CreditDecisionEvent;
 import net.noureddine.notificationservice.repository.NotificationRepository;
 import net.noureddine.notificationservice.service.NotificationService;
+import net.noureddine.notificationservice.support.TestJwtConfig;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.serialization.StringSerializer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.test.EmbeddedKafkaBroker;
@@ -38,6 +39,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
         topics = {"credit-created-events", "credit-decision-events"},
         bootstrapServersProperty = "spring.kafka.bootstrap-servers"
 )
+@Import(TestJwtConfig.class)
 class NotificationServiceApplicationTests {
 
     @Autowired
@@ -48,9 +50,6 @@ class NotificationServiceApplicationTests {
 
     @Autowired
     private NotificationService notificationService;
-
-    @Autowired
-    private NotificationRestController notificationRestController;
 
     @Autowired
     private JsonMapper jsonMapper;
@@ -118,7 +117,7 @@ class NotificationServiceApplicationTests {
         }
         Thread.sleep(800);
 
-        List<Notification> saved = notificationRestController.getNotificationsForCustomer(1L);
+        List<Notification> saved = notificationService.getNotificationsForCustomer(1L);
         assertEquals(2, saved.size());
         assertEquals(2L, notificationRepository.count());
 
@@ -137,15 +136,15 @@ class NotificationServiceApplicationTests {
         assertFalse(decisionNotification.isRead());
         assertTrue(decisionNotification.getMessage().contains(requestId));
         assertTrue(decisionNotification.getMessage().contains("Dossier approuvé"));
-        assertEquals(2L, notificationRestController.getUnreadCount(1L).get("unreadCount"));
+        assertEquals(2L, notificationService.getUnreadCount(1L));
 
         // Direct duplicate invocation is also idempotent and marks read cleanly
         notificationService.handleCreditEvent(decisionEvent);
         assertEquals(2L, notificationRepository.count());
 
-        Notification markedRead = notificationRestController.markAsRead(decisionNotification.getId());
+        Notification markedRead = notificationService.markAsRead(decisionNotification.getId());
         assertTrue(markedRead.isRead());
-        assertEquals(1L, notificationRestController.getUnreadCount(1L).get("unreadCount"));
+        assertEquals(1L, notificationService.getUnreadCount(1L));
     }
 
     @Test
@@ -206,7 +205,7 @@ class NotificationServiceApplicationTests {
         assertTrue(notificationService.handleCreditEvent(rejected).isPresent());
         assertTrue(notificationService.handleCreditEvent(rejected).isPresent());
         assertEquals(2L, notificationRepository.count());
-        assertTrue(notificationRestController.getNotificationsForCustomer(2L).stream()
+        assertTrue(notificationService.getNotificationsForCustomer(2L).stream()
                 .anyMatch(n -> "Demande de crédit refusée".equals(n.getTitle())));
     }
 }

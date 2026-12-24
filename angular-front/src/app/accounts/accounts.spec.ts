@@ -21,6 +21,7 @@ describe('Accounts', () => {
   let authSessionMock: {
     currentCustomer: ReturnType<typeof signal<Customer | null>>;
     getCustomers: ReturnType<typeof vi.fn>;
+    isAdvisor: () => boolean;
   };
 
   const mockCustomers: Customer[] = [
@@ -56,6 +57,7 @@ describe('Accounts', () => {
     authSessionMock = {
       currentCustomer: currentCustomerSignal,
       getCustomers: vi.fn().mockReturnValue(of(mockCustomers)),
+      isAdvisor: () => true,
     };
 
     await TestBed.configureTestingModule({
