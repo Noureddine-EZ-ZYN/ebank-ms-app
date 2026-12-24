@@ -32,7 +32,9 @@ export class CreditService {
   }
 
   createCreditRequest(payload: CreateCreditRequestPayload): Observable<CreditRequest> {
-    return this.http.post<CreditRequest>(`${this.gatewayUrl}/credits`, payload);
+    return this.http.post<CreditRequest>(`${this.gatewayUrl}/credits`, payload, {
+      headers: { 'X-Source-Channel': 'ANGULAR' },
+    });
   }
 
   acceptCreditRequest(id: string, comment?: string): Observable<CreditRequest> {

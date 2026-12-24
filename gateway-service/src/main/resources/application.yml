@@ -18,6 +18,11 @@ spring:
               uri: lb://CREDIT-SERVICE
               predicates:
                 - Path=/credits/**
+            # Route explicite vers notification-service (découverte via Eureka)
+            - id: notification-service
+              uri: lb://NOTIFICATION-SERVICE
+              predicates:
+                - Path=/notifications/**
 
 
 

@@ -24,19 +24,19 @@ public class CreditServiceApplication {
                     .amount(new BigDecimal("15000.00"))
                     .durationMonths(24)
                     .type("PERSONAL")
-                    .build());
+                    .build(), "SYSTEM");
             creditService.createCreditRequest(CreditRequest.builder()
                     .customerId(2L)
                     .amount(new BigDecimal("250000.00"))
                     .durationMonths(240)
                     .type("MORTGAGE")
-                    .build());
+                    .build(), "SYSTEM");
             creditService.createCreditRequest(CreditRequest.builder()
                     .customerId(3L)
                     .amount(new BigDecimal("8000.00"))
                     .durationMonths(12)
                     .type("AUTO")
-                    .build());
+                    .build(), "SYSTEM");
         };
     }
 }

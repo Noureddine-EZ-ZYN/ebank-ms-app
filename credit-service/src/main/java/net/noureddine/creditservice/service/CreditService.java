@@ -2,12 +2,17 @@ package net.noureddine.creditservice.service;
 
 import net.noureddine.creditservice.entities.CreditRequest;
 import net.noureddine.creditservice.entities.CreditStatus;
+import net.noureddine.creditservice.events.CreditDomainEvent;
+import net.noureddine.creditservice.events.CreditEvent;
 import net.noureddine.creditservice.exceptions.CreditRequestAlreadyProcessedException;
 import net.noureddine.creditservice.exceptions.CreditRequestNotFoundException;
 import net.noureddine.creditservice.repository.CreditRequestRepository;
 import org.springaicommunity.mcp.annotation.McpTool;
 import org.springaicommunity.mcp.annotation.McpToolParam;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -18,9 +23,19 @@ import java.util.UUID;
 @Service
 public class CreditService {
     private final CreditRequestRepository creditRequestRepository;
+    private final ApplicationEventPublisher eventPublisher;
+    private final String creditCreatedTopic;
+    private final String creditDecisionTopic;
 
-    public CreditService(CreditRequestRepository creditRequestRepository) {
+    public CreditService(
+            CreditRequestRepository creditRequestRepository,
+            ApplicationEventPublisher eventPublisher,
+            @Value("${ebank.kafka.topics.credit-created:credit-created-events}") String creditCreatedTopic,
+            @Value("${ebank.kafka.topics.credit-decision:credit-decision-events}") String creditDecisionTopic) {
         this.creditRequestRepository = creditRequestRepository;
+        this.eventPublisher = eventPublisher;
+        this.creditCreatedTopic = creditCreatedTopic;
+        this.creditDecisionTopic = creditDecisionTopic;
     }
 
     public List<CreditRequest> getAllCreditRequests(CreditStatus status) {
@@ -43,6 +58,7 @@ public class CreditService {
     }
 
     @McpTool(description = "Submit a new credit request for an authenticated customer ONLY after the customer explicitly confirmed the summary. Returns the created CreditRequest containing the reference id.")
+    @Transactional
     public CreditRequest submitCreditRequest(
             @McpToolParam(description = "The authenticated E-Bank customer ID") Long customerId,
             @McpToolParam(description = "The credit amount, strictly greater than 0") BigDecimal amount,
@@ -73,22 +89,35 @@ public class CreditService {
                 .durationMonths(durationMonths)
                 .type(normalizedType)
                 .build();
-        return createCreditRequest(request);
+        return createCreditRequest(request, "TELEGRAM");
     }
 
+    @Transactional
     public CreditRequest createCreditRequest(CreditRequest creditRequest) {
+        return createCreditRequest(creditRequest, "ANGULAR");
+    }
+
+    @Transactional
+    public CreditRequest createCreditRequest(CreditRequest creditRequest, String channel) {
         creditRequest.setId(UUID.randomUUID().toString());
         creditRequest.setStatus(CreditStatus.PENDING);
         creditRequest.setCreatedAt(LocalDateTime.now());
         creditRequest.setDecisionAt(null);
         creditRequest.setDecisionComment(null);
-        return creditRequestRepository.save(creditRequest);
+        CreditRequest saved = creditRequestRepository.saveAndFlush(creditRequest);
+        eventPublisher.publishEvent(new CreditDomainEvent(
+                creditCreatedTopic,
+                CreditEvent.created(saved, channel)
+        ));
+        return saved;
     }
 
+    @Transactional
     public CreditRequest acceptCreditRequest(String id, String comment) {
         return process(id, CreditStatus.ACCEPTED, comment);
     }
 
+    @Transactional
     public CreditRequest rejectCreditRequest(String id, String comment) {
         return process(id, CreditStatus.REJECTED, comment);
     }
@@ -101,6 +130,11 @@ public class CreditService {
         creditRequest.setStatus(decision);
         creditRequest.setDecisionAt(LocalDateTime.now());
         creditRequest.setDecisionComment(comment == null || comment.isBlank() ? null : comment.trim());
-        return creditRequestRepository.save(creditRequest);
+        CreditRequest saved = creditRequestRepository.saveAndFlush(creditRequest);
+        eventPublisher.publishEvent(new CreditDomainEvent(
+                creditDecisionTopic,
+                CreditEvent.decided(saved)
+        ));
+        return saved;
     }
 }
