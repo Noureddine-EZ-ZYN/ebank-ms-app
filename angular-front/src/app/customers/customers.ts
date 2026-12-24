@@ -1,12 +1,12 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { FormControl, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Customer } from '../model/credit.model';
 import { AuthSessionService } from '../services/auth-session';
 import { LoadingService } from '../services/loading';
 
 @Component({
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule],
   selector: 'app-customers',
   styleUrl: './customers.css',
   templateUrl: './customers.html',
@@ -18,6 +18,21 @@ export class Customers implements OnInit {
   readonly customers = signal<Customer[]>([]);
   readonly searchTerm = signal<string>('');
   readonly errorMessage = signal<string | null>(null);
+
+  readonly creating = signal<boolean>(false);
+  readonly createError = signal<string | null>(null);
+  readonly createdCustomer = signal<Customer | null>(null);
+
+  readonly customerForm = new FormGroup({
+    name: new FormControl<string>('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.minLength(2)],
+    }),
+    email: new FormControl<string>('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.email],
+    }),
+  });
 
   readonly filteredCustomers = computed(() => {
     const query = this.searchTerm().trim().toLowerCase();
@@ -46,6 +61,40 @@ export class Customers implements OnInit {
         this.customers.set([]);
         this.errorMessage.set(
           err?.statusText || err?.message || 'Erreur lors du chargement de la liste des clients.'
+        );
+      },
+    });
+  }
+
+  addCustomer(): void {
+    this.createError.set(null);
+    this.createdCustomer.set(null);
+
+    if (this.customerForm.invalid || this.creating()) {
+      this.customerForm.markAllAsTouched();
+      return;
+    }
+
+    const name = this.customerForm.controls.name.value.trim();
+    const email = this.customerForm.controls.email.value.trim();
+    if (name.length < 2) {
+      this.customerForm.controls.name.setErrors({ minlength: true });
+      this.customerForm.markAllAsTouched();
+      return;
+    }
+
+    this.creating.set(true);
+    this.authSession.createCustomer({ name, email }).subscribe({
+      next: (created) => {
+        this.creating.set(false);
+        this.createdCustomer.set(created);
+        this.customers.update((list) => [...list, created]);
+        this.customerForm.reset({ name: '', email: '' });
+      },
+      error: (err) => {
+        this.creating.set(false);
+        this.createError.set(
+          err?.error?.message || err?.statusText || err?.message || "Impossible d'ajouter le client."
         );
       },
     });

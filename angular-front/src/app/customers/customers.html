@@ -1,72 +1,147 @@
 <div class="container py-4">
-  <div class="card shadow-sm">
-    <div class="card-header bg-light d-flex flex-wrap justify-content-between align-items-center gap-2">
-      <h5 class="mb-0">
-        <i class="bi bi-people me-2"></i>Liste des clients
-      </h5>
-      <div class="d-flex align-items-center gap-2">
-        @if (loadingService.isLoading()) {
-          <div class="spinner-border spinner-border-sm text-primary" role="status">
-            <span class="visually-hidden">Loading...</span>
-          </div>
-        }
-        <input
-          type="search"
-          class="form-control form-control-sm"
-          style="width: 240px"
-          placeholder="Filtrer par nom, email ou ID..."
-          [ngModel]="searchTerm()"
-          (ngModelChange)="searchTerm.set($event)">
-        <button type="button" class="btn btn-outline-primary btn-sm" (click)="loadCustomers()">
-          <i class="bi bi-arrow-clockwise me-1"></i>Actualiser
-        </button>
+  <div class="row g-4">
+    <!-- Formulaire d'ajout d'un nouveau client -->
+    <div class="col-lg-4">
+      <div class="card shadow-sm">
+        <div class="card-header bg-primary text-white">
+          <h5 class="mb-0">
+            <i class="bi bi-person-plus me-2"></i>Ajouter un nouveau client
+          </h5>
+        </div>
+        <div class="card-body">
+          @if (createError()) {
+            <div class="alert alert-danger" role="alert">
+              <i class="bi bi-exclamation-triangle-fill me-2"></i>{{ createError() }}
+            </div>
+          }
+
+          @if (createdCustomer(); as added) {
+            <div class="alert alert-success" role="alert">
+              <i class="bi bi-check-circle-fill me-1"></i>
+              Client <strong>{{ added.name }}</strong> (#{{ added.id }}) ajouté avec succès.
+            </div>
+          }
+
+          <form [formGroup]="customerForm" (ngSubmit)="addCustomer()" novalidate>
+            <div class="mb-3">
+              <label for="customerName" class="form-label fw-semibold">Nom complet</label>
+              <input
+                id="customerName"
+                type="text"
+                class="form-control"
+                formControlName="name"
+                placeholder="Ex: Salma"
+                [class.is-invalid]="customerForm.controls.name.touched && customerForm.controls.name.invalid">
+              @if (customerForm.controls.name.touched && customerForm.controls.name.invalid) {
+                <div class="invalid-feedback d-block">
+                  Veuillez saisir un nom (au moins 2 caractères).
+                </div>
+              }
+            </div>
+
+            <div class="mb-4">
+              <label for="customerEmail" class="form-label fw-semibold">Email</label>
+              <input
+                id="customerEmail"
+                type="email"
+                class="form-control"
+                formControlName="email"
+                placeholder="Ex: Salma@gmail.com"
+                [class.is-invalid]="customerForm.controls.email.touched && customerForm.controls.email.invalid">
+              @if (customerForm.controls.email.touched && customerForm.controls.email.invalid) {
+                <div class="invalid-feedback d-block">
+                  Veuillez saisir une adresse email valide.
+                </div>
+              }
+            </div>
+
+            <div class="d-grid">
+              <button type="submit" class="btn btn-primary" [disabled]="creating()">
+                @if (creating()) {
+                  <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+                  Ajout en cours...
+                } @else {
+                  <i class="bi bi-plus-circle me-1"></i>Ajouter le client
+                }
+              </button>
+            </div>
+          </form>
+        </div>
       </div>
     </div>
 
-    <div class="card-body">
-      @if (errorMessage()) {
-        <div class="alert alert-danger mb-0" role="alert">
-          <i class="bi bi-exclamation-triangle-fill me-2"></i>{{ errorMessage() }}
+    <!-- Liste des clients -->
+    <div class="col-lg-8">
+      <div class="card shadow-sm">
+        <div class="card-header bg-light d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <h5 class="mb-0">
+            <i class="bi bi-people me-2"></i>Liste des clients ({{ customers().length }})
+          </h5>
+          <div class="d-flex align-items-center gap-2">
+            @if (loadingService.isLoading()) {
+              <div class="spinner-border spinner-border-sm text-primary" role="status">
+                <span class="visually-hidden">Loading...</span>
+              </div>
+            }
+            <input
+              type="search"
+              class="form-control form-control-sm"
+              style="width: 240px"
+              placeholder="Filtrer par nom, email ou ID..."
+              [ngModel]="searchTerm()"
+              (ngModelChange)="searchTerm.set($event)">
+            <button type="button" class="btn btn-outline-primary btn-sm" (click)="loadCustomers()">
+              <i class="bi bi-arrow-clockwise me-1"></i>Actualiser
+            </button>
+          </div>
         </div>
-      } @else if (filteredCustomers().length === 0) {
-        <p class="text-muted mb-0">Aucun client trouvé.</p>
-      } @else {
-        <div class="table-responsive">
-          <table class="table table-hover align-middle mb-0">
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Nom</th>
-                <th>Email</th>
-                <th class="text-end">Session</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (customer of filteredCustomers(); track customer.id) {
-                <tr>
-                  <td>#{{ customer.id }}</td>
-                  <td class="fw-semibold">{{ customer.name }}</td>
-                  <td>{{ customer.email }}</td>
-                  <td class="text-end">
-                    @if (activeCustomerId() === customer.id) {
-                      <span class="badge text-bg-success">
-                        <i class="bi bi-person-check me-1"></i>Connecté
-                      </span>
-                    } @else {
-                      <button
-                        type="button"
-                        class="btn btn-outline-secondary btn-sm"
-                        (click)="selectAsConnected(customer)">
-                        Sélectionner
-                      </button>
-                    }
-                  </td>
-                </tr>
-              }
-            </tbody>
-          </table>
+
+        <div class="card-body">
+          @if (errorMessage()) {
+            <div class="alert alert-danger mb-0" role="alert">
+              <i class="bi bi-exclamation-triangle-fill me-2"></i>{{ errorMessage() }}
+            </div>
+          } @else if (filteredCustomers().length === 0) {
+            <p class="text-muted mb-0">Aucun client trouvé.</p>
+          } @else {
+            <div class="table-responsive">
+              <table class="table table-hover align-middle mb-0">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Nom</th>
+                    <th>Email</th>
+                    <th class="text-end">Session</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (customer of filteredCustomers(); track customer.id) {
+                    <tr>
+                      <td>#{{ customer.id }}</td>
+                      <td class="fw-semibold">{{ customer.name }}</td>
+                      <td>{{ customer.email }}</td>
+                      <td class="text-end">
+                        @if (activeCustomerId() === customer.id) {
+                          <span class="badge text-bg-success">
+                            <i class="bi bi-person-check me-1"></i>Connecté
+                          </span>
+                        } @else {
+                          <button
+                            type="button"
+                            class="btn btn-outline-secondary btn-sm"
+                            (click)="selectAsConnected(customer)">
+                            Sélectionner
+                          </button>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
         </div>
-      }
+      </div>
     </div>
   </div>
 </div>

@@ -1,45 +1,170 @@
-<div class="p-3">
- @if(loadingService.isLoading()){
-   <div class="spinner-border text-primary" role="status">
-     <span class="visually-hidden">Loading...</span>
-   </div>
- }
-  @if(accounts$|async;as state ){
-    @if(state.status==RequestStatus.ERROR){
-      <div class="text-danger">
-        {{state.errorMessage}}
-      </div>
-    } @else if(state.status == RequestStatus.SUCCESS) {
-      <table class="table">
-        <thead>
-
-        <tr>
-          <th>ID</th><th>Balance</th><th>Date</th><th>Type</th><th>CustomerId</th>
-        </tr>
-
-        </thead>
-
-        <tbody>
-          @for(acc of state.accounts;track acc){
-            <tr>
-              <td>{{acc.id}}</td>
-              <td>{{acc.balance}}</td>
-              <td>{{acc.createdAt}}</td>
-              <td>{{acc.type}}</td>
-              <td>{{acc.id}}</td>
-              <td>{{acc.customerId}}</td>
-            </tr>
+<div class="container py-4">
+  <div class="row g-4">
+    <!-- Formulaire d'ajout d'un nouveau compte -->
+    <div class="col-lg-4">
+      <div class="card shadow-sm">
+        <div class="card-header bg-primary text-white">
+          <h5 class="mb-0">
+            <i class="bi bi-wallet-fill me-2"></i>Ajouter un nouveau compte
+          </h5>
+        </div>
+        <div class="card-body">
+          @if (createError()) {
+            <div class="alert alert-danger" role="alert">
+              <i class="bi bi-exclamation-triangle-fill me-2"></i>{{ createError() }}
+            </div>
           }
 
-        </tbody>
+          @if (createdAccount(); as added) {
+            <div class="alert alert-success" role="alert">
+              <i class="bi bi-check-circle-fill me-1"></i>
+              Compte créé : <code class="text-dark">{{ added.id }}</code>
+            </div>
+          }
 
+          <form [formGroup]="accountForm" (ngSubmit)="addAccount()" novalidate>
+            <div class="mb-3">
+              <label for="accountCustomer" class="form-label fw-semibold">Client</label>
+              @if (customers().length > 0) {
+                <select
+                  id="accountCustomer"
+                  class="form-select"
+                  formControlName="customerId"
+                  [class.is-invalid]="accountForm.controls.customerId.touched && accountForm.controls.customerId.invalid">
+                  @for (customer of customers(); track customer.id) {
+                    <option [ngValue]="customer.id">
+                      #{{ customer.id }} — {{ customer.name }} ({{ customer.email }})
+                    </option>
+                  }
+                </select>
+              } @else {
+                <input
+                  id="accountCustomer"
+                  type="number"
+                  min="1"
+                  class="form-control"
+                  formControlName="customerId"
+                  placeholder="ID Client (ex: 1)"
+                  [class.is-invalid]="accountForm.controls.customerId.touched && accountForm.controls.customerId.invalid">
+              }
+              @if (accountForm.controls.customerId.touched && accountForm.controls.customerId.invalid) {
+                <div class="invalid-feedback d-block">Veuillez sélectionner un client valide.</div>
+              }
+            </div>
 
+            <div class="mb-3">
+              <label for="accountType" class="form-label fw-semibold">Type de compte</label>
+              <select id="accountType" class="form-select" formControlName="type">
+                @for (option of accountTypes; track option.value) {
+                  <option [value]="option.value">{{ option.label }}</option>
+                }
+              </select>
+            </div>
 
-      </table>
+            <div class="mb-4">
+              <label for="accountBalance" class="form-label fw-semibold">Solde initial</label>
+              <div class="input-group">
+                <input
+                  id="accountBalance"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  class="form-control"
+                  formControlName="balance"
+                  placeholder="Ex: 5000"
+                  [class.is-invalid]="accountForm.controls.balance.touched && accountForm.controls.balance.invalid">
+                <span class="input-group-text">MAD</span>
+              </div>
+              @if (accountForm.controls.balance.touched && accountForm.controls.balance.invalid) {
+                <div class="invalid-feedback d-block">
+                  Veuillez saisir un solde initial valide (≥ 0).
+                </div>
+              }
+            </div>
 
-    }
+            <div class="d-grid">
+              <button type="submit" class="btn btn-primary" [disabled]="creating()">
+                @if (creating()) {
+                  <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+                  Création en cours...
+                } @else {
+                  <i class="bi bi-plus-circle me-1"></i>Créer le compte
+                }
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
 
-  }
+    <!-- Liste des comptes -->
+    <div class="col-lg-8">
+      <div class="card shadow-sm">
+        <div class="card-header bg-light d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <h5 class="mb-0">
+            <i class="bi bi-bank me-2"></i>Liste des comptes ({{ accounts().length }})
+          </h5>
+          <div class="d-flex align-items-center gap-2">
+            @if (loadingService.isLoading()) {
+              <div class="spinner-border spinner-border-sm text-primary" role="status">
+                <span class="visually-hidden">Loading...</span>
+              </div>
+            }
+            <input
+              type="search"
+              class="form-control form-control-sm"
+              style="width: 240px"
+              placeholder="Filtrer par ID, type ou client..."
+              [ngModel]="searchTerm()"
+              (ngModelChange)="searchTerm.set($event)">
+            <button type="button" class="btn btn-outline-primary btn-sm" (click)="loadAccounts()">
+              <i class="bi bi-arrow-clockwise me-1"></i>Actualiser
+            </button>
+          </div>
+        </div>
 
-
+        <div class="card-body">
+          @if (errorMessage()) {
+            <div class="alert alert-danger mb-0" role="alert">
+              <i class="bi bi-exclamation-triangle-fill me-2"></i>{{ errorMessage() }}
+            </div>
+          } @else if (filteredAccounts().length === 0) {
+            <p class="text-muted mb-0">Aucun compte bancaire trouvé.</p>
+          } @else {
+            <div class="table-responsive">
+              <table class="table table-hover align-middle mb-0">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Solde</th>
+                    <th>Date</th>
+                    <th>Type</th>
+                    <th>Client</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (acc of filteredAccounts(); track acc.id) {
+                    <tr>
+                      <td><code class="small">{{ acc.id }}</code></td>
+                      <td class="fw-semibold">{{ acc.balance | number:'1.2-2' }} MAD</td>
+                      <td class="small">{{ acc.createdAt | date:'short' }}</td>
+                      <td>
+                        <span
+                          class="badge"
+                          [class.text-bg-primary]="acc.type === 'CURRENT-ACCOUNT'"
+                          [class.text-bg-success]="acc.type === 'SAVING-ACCOUNT'">
+                          {{ acc.type }}
+                        </span>
+                      </td>
+                      <td>{{ getCustomerLabel(acc.customerId) }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </div>
+      </div>
+    </div>
+  </div>
 </div>

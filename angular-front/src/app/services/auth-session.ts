@@ -19,6 +19,10 @@ export class AuthSessionService {
     return this.http.get<Customer[]>(`${this.gatewayUrl}/CUSTOMER-SERVICE/customers`);
   }
 
+  createCustomer(payload: { name: string; email: string }): Observable<Customer> {
+    return this.http.post<Customer>(`${this.gatewayUrl}/CUSTOMER-SERVICE/customer`, payload);
+  }
+
   login(customer: Customer): void {
     this.currentCustomer.set(customer);
     try {

@@ -14,6 +14,7 @@ describe('Customers', () => {
   let authSessionMock: {
     currentCustomer: ReturnType<typeof signal<Customer | null>>;
     getCustomers: ReturnType<typeof vi.fn>;
+    createCustomer: ReturnType<typeof vi.fn>;
     login: ReturnType<typeof vi.fn>;
   };
 
@@ -27,6 +28,9 @@ describe('Customers', () => {
     authSessionMock = {
       currentCustomer: currentCustomerSignal,
       getCustomers: vi.fn().mockReturnValue(of(mockCustomers)),
+      createCustomer: vi.fn().mockReturnValue(
+        of({ id: 3, name: 'Salma', email: 'Salma@gmail.com' })
+      ),
       login: vi.fn((customer: Customer) => currentCustomerSignal.set(customer)),
     };
 
@@ -52,6 +56,23 @@ describe('Customers', () => {
   it('should filter customers by search term', () => {
     component.searchTerm.set('imane');
     expect(component.filteredCustomers()).toEqual([mockCustomers[1]]);
+  });
+
+  it('should validate form and create a new customer', () => {
+    component.addCustomer();
+    expect(authSessionMock.createCustomer).not.toHaveBeenCalled();
+
+    component.customerForm.setValue({ name: 'Salma', email: 'Salma@gmail.com' });
+    component.addCustomer();
+    fixture.detectChanges();
+
+    expect(authSessionMock.createCustomer).toHaveBeenCalledWith({
+      name: 'Salma',
+      email: 'Salma@gmail.com',
+    });
+    expect(component.customers().length).toBe(3);
+    expect(component.createdCustomer()?.id).toBe(3);
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Salma@gmail.com');
   });
 
   it('should display an error when loading customers fails', () => {
