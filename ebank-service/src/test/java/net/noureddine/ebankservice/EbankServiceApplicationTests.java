@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.web.servlet.MockMvc;
@@ -15,6 +16,7 @@ import java.util.Map;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
@@ -47,6 +49,20 @@ class EbankServiceApplicationTests {
                 .andExpect(status().isForbidden());
     }
 
+    @Test
+    void botTechnicalTokenCanReachMcpEndpoint() throws Exception {
+        String initializeRequest = """
+                {"jsonrpc":"2.0","id":1,"method":"initialize","params":{
+                  "protocolVersion":"2025-03-26","capabilities":{},
+                  "clientInfo":{"name":"test","version":"1.0"}}}
+                """;
+        mockMvc.perform(post("/mcp").with(botJwt())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .accept(MediaType.APPLICATION_JSON, MediaType.TEXT_EVENT_STREAM)
+                        .content(initializeRequest))
+                .andExpect(status().isOk());
+    }
+
     private static JwtRequestPostProcessor clientJwt() {
         return jwt()
                 .authorities(new SimpleGrantedAuthority("ROLE_CLIENT"))
@@ -54,5 +70,13 @@ class EbankServiceApplicationTests {
                         .claim("preferred_username", "mohammed")
                         .claim("customer_id", 1L)
                         .claim("realm_access", Map.of("roles", List.of("CLIENT"))));
+    }
+
+    private static JwtRequestPostProcessor botJwt() {
+        return jwt()
+                .authorities(new SimpleGrantedAuthority("ROLE_BOT"))
+                .jwt(token -> token
+                        .claim("preferred_username", "service-account-ebank-bot")
+                        .claim("realm_access", Map.of("roles", List.of("BOT"))));
     }
 }

@@ -96,3 +96,30 @@ Affichage dynamique de la liste des comptes avec leur solde, type et client asso
 
 ---
 
+## Sécurité (Keycloak, OAuth2 / OIDC et rôles)
+
+L'application est protégée par **Keycloak** (realm `ebank`, port `8180`) :
+
+- **Angular** : authentification OIDC Authorization Code + PKCE (`keycloak-js`), interceptor qui ajoute le JWT `Bearer`, guards de routes par rôle.
+- **Gateway** : validation des JWT (JWKS Keycloak), CORS limité à `http://localhost:4200` / `http://127.0.0.1:4200`, route `/EBANK-BOT/**` réservée aux rôles `CLIENT`/`CONSEILLER`.
+- **Microservices** (`credit-service`, `customer-service`, `notification-service`, `ebank-service`, `ebank-bot`) : resource servers OAuth2 avec règles de propriété et de rôles vérifiées côté serveur.
+- **Rôles** : `CLIENT` (ses propres demandes de crédit, sa fiche, ses notifications, son compte Telegram), `CONSEILLER` (liste des clients, traitement des crédits, dashboard, notifications) et `BOT` (compte technique `ebank-bot` pour les serveurs MCP et la vérification Telegram).
+
+Kit de démarrage et de démonstration :
+
+| Élément | Fichier |
+|---|---|
+| Guide complet (lancement, comptes de démo, matrice des droits, dépannage) | [`SECURITY.md`](SECURITY.md) |
+| Infra Docker (Keycloak + Kafka) et realm importé | [`docker-compose.yml`](docker-compose.yml), [`keycloak/ebank-realm.json`](keycloak/ebank-realm.json) |
+| Script de démonstration API (jetons CLIENT / CONSEILLER / BOT, contrôles 401/403/200) | [`scripts/demo-security.ps1`](scripts/demo-security.ps1) |
+
+Démarrage rapide :
+
+```powershell
+docker compose up -d
+.\mvnw.cmd -f discovery-service\pom.xml spring-boot:run   # puis les autres services (voir SECURITY.md)
+cd angular-front; npm install; npm start                  # http://localhost:4200
+```
+
+Tests automatisés (sans Docker) : voir la section 8 de [`SECURITY.md`](SECURITY.md).
+

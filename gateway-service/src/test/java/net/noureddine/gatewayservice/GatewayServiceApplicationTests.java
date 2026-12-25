@@ -77,6 +77,16 @@ class GatewayServiceApplicationTests {
     }
 
     @Test
+    void chatbotRoutePassesGatewaySecurityForClientRole() {
+        // Sans Eureka ni service cible, la route n'existe pas : 404 prouve que
+        // le jeton CLIENT a franchi la securite du gateway (ni 401 ni 403).
+        webTestClient.mutateWith(mockJwt().authorities(List.of(new SimpleGrantedAuthority("ROLE_CLIENT"))))
+                .get().uri("/EBANK-BOT/chat")
+                .exchange()
+                .expectStatus().isNotFound();
+    }
+
+    @Test
     void corsPreflightAllowsAngularOrigin() {
         webTestClient.options().uri("http://localhost/credits")
                 .header(HttpHeaders.ORIGIN, "http://localhost:4200")
