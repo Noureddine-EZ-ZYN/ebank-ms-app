@@ -83,6 +83,7 @@
 
 \begin{document}
 \sloppy
+\pagenumbering{roman}
 
 \begin{titlepage}
 \centering
@@ -114,9 +115,11 @@
 \end{minipage}
 \vspace{1.2cm}
 \end{titlepage}
+\setcounter{page}{2}
 
 \tableofcontents
 \newpage
+\pagenumbering{arabic}
 
 % =============================================================================
 \section{Présentation de l'application}
@@ -753,7 +756,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\demo-observability.ps1 -SkipL
   \label{fig:obs-nominal}
 \end{figure}
 
-\begin{longtable}{>{\raggedright\arraybackslash}p{2.7cm} >{\raggedright\arraybackslash}p{11.5cm}}
+\begin{longtable}{>{\raggedright\arraybackslash}p{3.0cm} >{\raggedright\arraybackslash}p{11.1cm}}
 \toprule
 \textbf{Service} & \textbf{Lignes de log attendues pour le même traceId} \\
 \midrule
@@ -866,7 +869,7 @@ Options : \texttt{-KeycloakUrl}, \texttt{-GatewayUrl}, \texttt{-CustomerServiceU
 
 \subsection{Scénario 8 --- Tests automatisés}
 
-\begin{longtable}{>{\raggedright\arraybackslash}p{3.2cm} >{\raggedright\arraybackslash}p{8.4cm} c}
+\begin{longtable}{>{\raggedright\arraybackslash}p{3.9cm} >{\raggedright\arraybackslash}p{7.8cm} c}
 \toprule
 \textbf{Module} & \textbf{Commande (depuis la racine)} & \textbf{Tests} \\
 \midrule
@@ -924,7 +927,8 @@ Erreur de corrélation des logs après redémarrage de crédit & Les logs du ser
 \addcontentsline{toc}{section}{Ressources}
 % =============================================================================
 
-\begin{itemize}
+\begin{itemize}[itemsep=1pt,topsep=2pt]
+  \small
   \item \texttt{README.md} --- présentation générale et liens utiles.
   \item \texttt{SECURITY.md} --- sécurité OAuth2/OIDC, comptes, matrice des droits, tests et dépannage.
   \item \texttt{OBSERVABILITY.md} --- chaîne de trace, logs, simulation de panne et dépannage.
