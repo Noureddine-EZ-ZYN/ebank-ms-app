@@ -34,6 +34,25 @@ class GatewayServiceApplicationTests {
     }
 
     @Test
+    void gatewayGeneratesTraceIdAndExposesItToClient() {
+        webTestClient.get().uri("/actuator/health")
+                .exchange()
+                .expectStatus().isOk()
+                .expectHeader().exists("X-Trace-Id")
+                .expectHeader().valueMatches("X-Trace-Id", "^[0-9a-f]{32}$");
+    }
+
+    @Test
+    void gatewayPreservesIncomingTraceId() {
+        String traceId = "0123456789abcdef0123456789abcdef";
+        webTestClient.get().uri("/actuator/health")
+                .header("X-Trace-Id", traceId)
+                .exchange()
+                .expectStatus().isOk()
+                .expectHeader().valueEquals("X-Trace-Id", traceId);
+    }
+
+    @Test
     void protectedRoutesRejectMissingTokenWith401() {
         webTestClient.get().uri("/credits")
                 .exchange()
@@ -65,7 +84,8 @@ class GatewayServiceApplicationTests {
         webTestClient.mutateWith(mockJwt())
                 .get().uri("/credits")
                 .exchange()
-                .expectStatus().is5xxServerError();
+                .expectStatus().is5xxServerError()
+                .expectHeader().exists("X-Trace-Id");
     }
 
     @Test
@@ -88,20 +108,33 @@ class GatewayServiceApplicationTests {
 
     @Test
     void corsPreflightAllowsAngularOrigin() {
-        webTestClient.options().uri("http://localhost/credits")
+        webTestClient.options().uri("http://localhost:8080/credits")
                 .header(HttpHeaders.ORIGIN, "http://localhost:4200")
                 .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST")
-                .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "Authorization, Content-Type, X-Source-Channel")
+                .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS,
+                        "Authorization, Content-Type, X-Source-Channel, X-Trace-Id, traceparent")
                 .exchange()
                 .expectStatus().isOk()
                 .expectHeader().valueEquals(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "http://localhost:4200")
                 .expectHeader().valueMatches(HttpHeaders.ACCESS_CONTROL_ALLOW_METHODS, ".*POST.*")
+                .expectHeader().valueMatches(HttpHeaders.ACCESS_CONTROL_ALLOW_HEADERS, "(?i).*X-Trace-Id.*")
                 .expectHeader().doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS);
     }
 
     @Test
+    void corsExposesTraceIdToAngularOrigin() {
+        webTestClient.mutateWith(mockJwt()).get().uri("http://localhost:8080/credits")
+                .header(HttpHeaders.ORIGIN, "http://localhost:4200")
+                .exchange()
+                .expectStatus().is5xxServerError()
+                .expectHeader().valueEquals(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "http://localhost:4200")
+                .expectHeader().valueMatches(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS, "(?i).*X-Trace-Id.*")
+                .expectHeader().exists("X-Trace-Id");
+    }
+
+    @Test
     void corsPreflightRejectsUnknownOrigin() {
-        webTestClient.options().uri("http://localhost/credits")
+        webTestClient.options().uri("http://localhost:8080/credits")
                 .header(HttpHeaders.ORIGIN, "http://evil.example")
                 .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET")
                 .exchange()

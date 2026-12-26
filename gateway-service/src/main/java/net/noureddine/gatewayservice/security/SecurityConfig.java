@@ -52,8 +52,9 @@ public class SecurityConfig {
         CorsConfiguration configuration = new CorsConfiguration();
         configuration.setAllowedOrigins(ALLOWED_ORIGINS);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Source-Channel"));
-        configuration.setExposedHeaders(List.of("Content-Type"));
+        configuration.setAllowedHeaders(List.of(
+                "Authorization", "Content-Type", "X-Source-Channel", "X-Trace-Id", "traceparent"));
+        configuration.setExposedHeaders(List.of("Content-Type", "X-Trace-Id"));
         configuration.setAllowCredentials(false);
         configuration.setMaxAge(3600L);
 

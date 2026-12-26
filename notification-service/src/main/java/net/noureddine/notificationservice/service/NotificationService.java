@@ -21,6 +21,11 @@ import java.util.UUID;
 public class NotificationService {
     private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
 
+    /** Notification destinée au client : décision (acceptation ou refus) de sa demande. */
+    public static final String AUDIENCE_CLIENT = "CLIENT";
+    /** Notification destinée au conseiller : nouvelle demande de crédit créée. */
+    public static final String AUDIENCE_ADVISOR = "CONSEILLER";
+
     private final NotificationRepository notificationRepository;
 
     public NotificationService(NotificationRepository notificationRepository) {
@@ -55,6 +60,7 @@ public class NotificationService {
         }
 
         String eventType = resolveEventType(event, normalizedStatus);
+        String audience = resolveAudience(eventType, normalizedStatus);
         String title = buildTitle(normalizedStatus);
         String message = buildMessage(event, normalizedStatus);
 
@@ -63,6 +69,7 @@ public class NotificationService {
                 .eventId(event.eventId())
                 .creditRequestId(event.requestId())
                 .customerId(event.customerId())
+                .audience(audience)
                 .eventType(eventType)
                 .decisionStatus(normalizedStatus)
                 .amount(event.amount())
@@ -79,8 +86,9 @@ public class NotificationService {
 
         try {
             Notification saved = notificationRepository.saveAndFlush(notification);
-            log.info("Notification enregistrée (id={}, eventId={}, type={}, requestId={}, customerId={})",
-                    saved.getId(), saved.getEventId(), saved.getEventType(), saved.getCreditRequestId(), saved.getCustomerId());
+            log.info("Notification enregistrée (id={}, eventId={}, audience={}, type={}, requestId={}, customerId={})",
+                    saved.getId(), saved.getEventId(), saved.getAudience(), saved.getEventType(),
+                    saved.getCreditRequestId(), saved.getCustomerId());
             return Optional.of(saved);
         } catch (DataIntegrityViolationException duplicate) {
             log.info("Doublon intercepté en base pour eventId={}", event.eventId());
@@ -88,16 +96,28 @@ public class NotificationService {
         }
     }
 
-    public List<Notification> getAllNotifications() {
-        return notificationRepository.findAllByOrderByCreatedAtDesc();
+    public List<Notification> getClientNotifications(Long customerId) {
+        return notificationRepository.findByCustomerIdAndAudienceOrderByCreatedAtDesc(
+                customerId, AUDIENCE_CLIENT);
     }
 
-    public List<Notification> getNotificationsForCustomer(Long customerId) {
-        return notificationRepository.findByCustomerIdOrderByCreatedAtDesc(customerId);
+    public List<Notification> getAdvisorNotifications() {
+        return notificationRepository.findByAudienceOrderByCreatedAtDesc(AUDIENCE_ADVISOR);
     }
 
-    public long getUnreadCount(Long customerId) {
-        return notificationRepository.countByCustomerIdAndReadFalse(customerId);
+    public List<Notification> getAdvisorNotificationsForCustomer(Long customerId) {
+        return notificationRepository.findByCustomerIdAndAudienceOrderByCreatedAtDesc(
+                customerId, AUDIENCE_ADVISOR);
+    }
+
+    public long getClientUnreadCount(Long customerId) {
+        return notificationRepository.countByCustomerIdAndAudienceAndReadFalse(
+                customerId, AUDIENCE_CLIENT);
+    }
+
+    public long getAdvisorUnreadCountForCustomer(Long customerId) {
+        return notificationRepository.countByCustomerIdAndAudienceAndReadFalse(
+                customerId, AUDIENCE_ADVISOR);
     }
 
     public Notification getNotificationById(String id) {
@@ -120,8 +140,20 @@ public class NotificationService {
     }
 
     @Transactional
-    public void markAllAsRead(Long customerId) {
-        List<Notification> notifications = notificationRepository.findByCustomerIdOrderByCreatedAtDesc(customerId);
+    public void markAllAsRead(Long customerId, String audience) {
+        List<Notification> notifications = notificationRepository
+                .findByCustomerIdAndAudienceOrderByCreatedAtDesc(customerId, audience);
+        markNotificationsAsRead(notifications);
+    }
+
+    @Transactional
+    public void markAllAdvisorNotificationsAsRead() {
+        List<Notification> notifications = notificationRepository
+                .findByAudienceOrderByCreatedAtDesc(AUDIENCE_ADVISOR);
+        markNotificationsAsRead(notifications);
+    }
+
+    private void markNotificationsAsRead(List<Notification> notifications) {
         LocalDateTime now = LocalDateTime.now();
         notifications.stream()
                 .filter(n -> !n.isRead())
@@ -157,9 +189,16 @@ public class NotificationService {
         };
     }
 
+    private String resolveAudience(String eventType, String normalizedStatus) {
+        if ("CREDIT_CREATED".equalsIgnoreCase(eventType) || "PENDING".equals(normalizedStatus)) {
+            return AUDIENCE_ADVISOR;
+        }
+        return AUDIENCE_CLIENT;
+    }
+
     private String buildTitle(String normalizedStatus) {
         return switch (normalizedStatus) {
-            case "PENDING" -> "Demande de crédit créée";
+            case "PENDING" -> "Nouvelle demande de crédit";
             case "ACCEPTED" -> "Demande de crédit acceptée";
             case "REJECTED" -> "Demande de crédit refusée";
             default -> "Mise à jour demande de crédit";
@@ -179,28 +218,34 @@ public class NotificationService {
                 : "durée non précisée";
 
         StringBuilder sb = new StringBuilder();
+        if ("PENDING".equals(normalizedStatus)) {
+            sb.append("Le client #")
+                    .append(event.customerId())
+                    .append(" a soumis la demande de crédit ")
+                    .append(event.requestId())
+                    .append(" (")
+                    .append(amountText)
+                    .append(" sur ")
+                    .append(durationText)
+                    .append(")");
+            if (!isBlank(event.channel())) {
+                sb.append(" via ").append(event.channel().trim().toUpperCase(Locale.ROOT));
+            }
+            sb.append(". Elle est en attente de traitement.");
+            return sb.toString();
+        }
+
         sb.append("Votre demande de crédit ")
                 .append(event.requestId())
                 .append(" (")
                 .append(amountText)
                 .append(" sur ")
                 .append(durationText)
-                .append(") ");
-
-        if ("PENDING".equals(normalizedStatus)) {
-            sb.append("a été créée");
-            if (!isBlank(event.channel())) {
-                sb.append(" via ").append(event.channel().trim().toUpperCase(Locale.ROOT));
-            }
-            sb.append(" et est en attente de décision.");
-        } else {
-            boolean accepted = "ACCEPTED".equals(normalizedStatus);
-            sb.append("a été ")
-                    .append(accepted ? "acceptée" : "refusée")
-                    .append(" par un conseiller.");
-            if (!isBlank(event.decisionComment())) {
-                sb.append(" Commentaire : ").append(event.decisionComment().trim());
-            }
+                .append(") a été ")
+                .append("ACCEPTED".equals(normalizedStatus) ? "acceptée" : "refusée")
+                .append(" par un conseiller.");
+        if (!isBlank(event.decisionComment())) {
+            sb.append(" Commentaire : ").append(event.decisionComment().trim());
         }
         return sb.toString();
     }

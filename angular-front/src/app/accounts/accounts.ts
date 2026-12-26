@@ -68,6 +68,9 @@ export class Accounts implements OnInit {
   });
 
   ngOnInit(): void {
+    if (!this.authSession.isAdvisor()) {
+      return;
+    }
     this.loadAccounts();
     this.loadCustomers();
   }

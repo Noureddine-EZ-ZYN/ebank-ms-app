@@ -207,27 +207,35 @@ if ($createdId) {
     Write-Host "[FAIL] Identifiant de la demande creee introuvable : verifications d'acceptation ignorees" -ForegroundColor Red
 }
 
-Write-Host "`n=== 3. Customer-service : perimetre clients ===" -ForegroundColor Cyan
+Write-Host "`n=== 3. Ebank-service : liste des comptes reservee au conseiller ===" -ForegroundColor Cyan
+Assert-Status "Sans jeton, GET /EBANK-SERVICE/accounts est refuse" 401 (Send-ApiRequest -Method Get -Uri "$GatewayUrl/EBANK-SERVICE/accounts")
+Assert-Status "CLIENT ne peut pas lister les comptes" 403 (Send-ApiRequest -Method Get -Uri "$GatewayUrl/EBANK-SERVICE/accounts" -Token $tokenClient)
+Assert-Status "CLIENT ne peut pas lire un compte par id" 403 (Send-ApiRequest -Method Get -Uri "$GatewayUrl/EBANK-SERVICE/accounts/acc-1" -Token $tokenClient)
+Assert-Status "Le jeton BOT ne peut pas lister les comptes" 403 (Send-ApiRequest -Method Get -Uri "$GatewayUrl/EBANK-SERVICE/accounts" -Token $tokenBot)
+Assert-Status "CONSEILLER peut lister les comptes" 200 (Send-ApiRequest -Method Get -Uri "$GatewayUrl/EBANK-SERVICE/accounts" -Token $tokenAdvisor)
+
+Write-Host "`n=== 4. Customer-service : perimetre clients ===" -ForegroundColor Cyan
 Assert-Status "Sans jeton, GET /CUSTOMER-SERVICE/customers est refuse" 401 (Send-ApiRequest -Method Get -Uri "$GatewayUrl/CUSTOMER-SERVICE/customers")
 Assert-Status "CLIENT ne peut pas lister les clients" 403 (Send-ApiRequest -Method Get -Uri "$GatewayUrl/CUSTOMER-SERVICE/customers" -Token $tokenClient)
 Assert-Status "CONSEILLER peut lister les clients" 200 (Send-ApiRequest -Method Get -Uri "$GatewayUrl/CUSTOMER-SERVICE/customers" -Token $tokenAdvisor)
 Assert-Status "CLIENT lit sa propre fiche client" 200 (Send-ApiRequest -Method Get -Uri "$GatewayUrl/CUSTOMER-SERVICE/customers/1" -Token $tokenClient)
 Assert-Status "CLIENT ne lit pas la fiche d'un autre client" 403 (Send-ApiRequest -Method Get -Uri "$GatewayUrl/CUSTOMER-SERVICE/customers/2" -Token $tokenClient)
 
-Write-Host "`n=== 4. Notification-service : propriete des notifications ===" -ForegroundColor Cyan
-Assert-Status "CLIENT lit ses propres notifications" 200 (Send-ApiRequest -Method Get -Uri "$GatewayUrl/NOTIFICATION-SERVICE/notifications/customer/1" -Token $tokenClient)
+Write-Host "`n=== 5. Notification-service : decisions client et nouvelles demandes conseiller ===" -ForegroundColor Cyan
+Assert-Status "CLIENT lit ses propres notifications (decisions)" 200 (Send-ApiRequest -Method Get -Uri "$GatewayUrl/NOTIFICATION-SERVICE/notifications/customer/1" -Token $tokenClient)
 Assert-Status "CLIENT ne lit pas les notifications d'un autre client" 403 (Send-ApiRequest -Method Get -Uri "$GatewayUrl/NOTIFICATION-SERVICE/notifications/customer/2" -Token $tokenClient)
 Assert-Status "CLIENT ne peut pas lister toutes les notifications" 403 (Send-ApiRequest -Method Get -Uri "$GatewayUrl/NOTIFICATION-SERVICE/notifications" -Token $tokenClient)
-Assert-Status "CONSEILLER peut lister toutes les notifications" 200 (Send-ApiRequest -Method Get -Uri "$GatewayUrl/NOTIFICATION-SERVICE/notifications" -Token $tokenAdvisor)
+Assert-Status "CLIENT ne peut pas marquer toutes les notifications conseiller comme lues" 403 (Send-ApiRequest -Method Put -Uri "$GatewayUrl/NOTIFICATION-SERVICE/notifications/read-all" -Token $tokenClient -Body @{})
+Assert-Status "CONSEILLER peut lister toutes ses notifications (nouvelles demandes)" 200 (Send-ApiRequest -Method Get -Uri "$GatewayUrl/NOTIFICATION-SERVICE/notifications" -Token $tokenAdvisor)
 Assert-Status "Le compte technique BOT n'accede pas aux notifications" 403 (Send-ApiRequest -Method Get -Uri "$GatewayUrl/NOTIFICATION-SERVICE/notifications/customer/1" -Token $tokenBot)
 
-Write-Host "`n=== 5. Chatbot : utilisateurs autorises, jeton BOT refuse ===" -ForegroundColor Cyan
+Write-Host "`n=== 6. Chatbot : utilisateurs autorises, jeton BOT refuse ===" -ForegroundColor Cyan
 Assert-Status "Sans jeton, /chat du bot est refuse" 401 (Send-ApiRequest -Method Get -Uri "$BotServiceUrl/chat?query=bonjour")
 Assert-Status "Le jeton BOT ne peut pas appeler /chat directement" 403 (Send-ApiRequest -Method Get -Uri "$BotServiceUrl/chat?query=bonjour" -Token $tokenBot)
 Assert-Status "Le jeton BOT ne peut pas passer par la Gateway vers le bot" 403 (Send-ApiRequest -Method Get -Uri "$GatewayUrl/EBANK-BOT/chat?query=bonjour" -Token $tokenBot)
 Assert-Status "Le jeton BOT ne peut pas appeler /telegram/bot-info" 403 (Send-ApiRequest -Method Get -Uri "$BotServiceUrl/telegram/bot-info" -Token $tokenBot)
 
-Write-Host "`n=== 6. Endpoints internes Telegram et serveurs MCP ===" -ForegroundColor Cyan
+Write-Host "`n=== 7. Endpoints internes Telegram et serveurs MCP ===" -ForegroundColor Cyan
 Assert-Status "Sans jeton, customer-service direct est refuse" 401 (Send-ApiRequest -Method Get -Uri "$CustomerServiceUrl/customers")
 Assert-Status "Le jeton BOT lit une fiche client (outils MCP)" 200 (Send-ApiRequest -Method Get -Uri "$CustomerServiceUrl/customers/1" -Token $tokenBot)
 Assert-Status "Le jeton BOT ne peut pas lister tous les clients" 403 (Send-ApiRequest -Method Get -Uri "$CustomerServiceUrl/customers" -Token $tokenBot)

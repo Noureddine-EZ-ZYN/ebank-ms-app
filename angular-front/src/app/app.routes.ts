@@ -13,7 +13,7 @@ export const routes: Routes = [
   { path: '', canActivate: [homeRedirectGuard], children: [] },
   { path: 'forbidden', component: Forbidden },
   { path: 'customers', component: Customers, canActivate: [authGuard, roleGuard('CONSEILLER')] },
-  { path: 'accounts', component: Accounts, canActivate: [authGuard] },
+  { path: 'accounts', component: Accounts, canActivate: [authGuard, roleGuard('CONSEILLER')] },
   { path: 'credits', component: Credits, canActivate: [authGuard, roleGuard('CLIENT')] },
   { path: 'notifications', component: Notifications, canActivate: [authGuard] },
   {

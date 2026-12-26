@@ -11,9 +11,9 @@ public interface NotificationRepository extends JpaRepository<Notification, Stri
 
     Optional<Notification> findByEventId(String eventId);
 
-    List<Notification> findByCustomerIdOrderByCreatedAtDesc(Long customerId);
+    List<Notification> findByCustomerIdAndAudienceOrderByCreatedAtDesc(Long customerId, String audience);
 
-    long countByCustomerIdAndReadFalse(Long customerId);
+    List<Notification> findByAudienceOrderByCreatedAtDesc(String audience);
 
-    List<Notification> findAllByOrderByCreatedAtDesc();
+    long countByCustomerIdAndAudienceAndReadFalse(Long customerId, String audience);
 }

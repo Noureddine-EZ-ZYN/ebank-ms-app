@@ -31,6 +31,13 @@ public class Notification {
     @Column(nullable = false)
     private Long customerId;
 
+    /**
+     * Destinataire de la notification : CLIENT pour les décisions
+     * (acceptation/refus), CONSEILLER pour les nouvelles demandes créées.
+     */
+    @Column(nullable = false, length = 20)
+    private String audience;
+
     @Column(nullable = false)
     private String eventType;
 

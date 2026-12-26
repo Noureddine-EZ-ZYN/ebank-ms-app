@@ -1,5 +1,7 @@
 package net.noureddine.ebankbot.agents;
 
+import net.noureddine.ebankbot.exceptions.CreditServiceUnavailableException;
+import net.noureddine.ebankbot.observability.TraceContext;
 import net.noureddine.ebankbot.telegram.LinkedCustomerInfo;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,8 +21,11 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 public class EbankAIAgent {
@@ -40,7 +45,8 @@ public class EbankAIAgent {
             String conversationId,
             Long authenticatedCustomerId,
             boolean requireExplicitConfirmation,
-            String currentUserMessage
+            String currentUserMessage,
+            String traceId
     ) {
     }
 
@@ -49,7 +55,7 @@ public class EbankAIAgent {
                         ToolCallbackProvider tools) {
         this.chatMemory = chatMemory;
         ToolCallback[] guardedTools = Arrays.stream(tools.getToolCallbacks())
-                .map(this::wrapIfCreditSubmissionTool)
+                .map(this::wrapCreditTool)
                 .toArray(ToolCallback[]::new);
 
         this.chatClient = chatClientBuilder
@@ -60,37 +66,59 @@ public class EbankAIAgent {
     }
 
     public String chat(String query, String conversationId) {
-        EXECUTION_CONTEXT.set(new ExecutionContext(
-                conversationId, null, true, query == null ? "" : query));
-        try {
-            return chatClient.prompt()
-                    .system(buildSystemPrompt(null))
-                    .user(query)
-                    .advisors(advisorSpec ->
-                            advisorSpec.param(ChatMemory.CONVERSATION_ID, conversationId)
-                    )
-                    .call()
-                    .content();
-        } finally {
-            EXECUTION_CONTEXT.remove();
-        }
+        String traceId = TraceContext.currentOrGenerate();
+        return TraceContext.runWithTrace(traceId, () -> {
+            EXECUTION_CONTEXT.set(new ExecutionContext(
+                    conversationId, null, true, query == null ? "" : query, traceId));
+            try {
+                log.info("Chatbot request started conversationId={}", conversationId);
+                String response = chatClient.prompt()
+                        .system(buildSystemPrompt(null))
+                        .user(query)
+                        .advisors(advisorSpec ->
+                                advisorSpec.param(ChatMemory.CONVERSATION_ID, conversationId)
+                        )
+                        .call()
+                        .content();
+                log.info("Chatbot request completed conversationId={}", conversationId);
+                return response;
+            } catch (CreditServiceUnavailableException e) {
+                log.error("Chatbot request failed: credit service unavailable conversationId={} traceId={}",
+                        conversationId, traceId);
+                throw e;
+            } finally {
+                EXECUTION_CONTEXT.remove();
+            }
+        });
     }
 
     public String chatForLinkedCustomer(String query, String conversationId, LinkedCustomerInfo customer) {
-        EXECUTION_CONTEXT.set(new ExecutionContext(
-                conversationId, customer.customerId(), true, query == null ? "" : query));
-        try {
-            return chatClient.prompt()
-                    .system(buildSystemPrompt(customer))
-                    .user(query)
-                    .advisors(advisorSpec ->
-                            advisorSpec.param(ChatMemory.CONVERSATION_ID, conversationId)
-                    )
-                    .call()
-                    .content();
-        } finally {
-            EXECUTION_CONTEXT.remove();
-        }
+        String traceId = TraceContext.currentOrGenerate();
+        return TraceContext.runWithTrace(traceId, () -> {
+            EXECUTION_CONTEXT.set(new ExecutionContext(
+                    conversationId, customer.customerId(), true, query == null ? "" : query, traceId));
+            try {
+                log.info("Chatbot request started conversationId={} customerId={}",
+                        conversationId, customer.customerId());
+                String response = chatClient.prompt()
+                        .system(buildSystemPrompt(customer))
+                        .user(query)
+                        .advisors(advisorSpec ->
+                                advisorSpec.param(ChatMemory.CONVERSATION_ID, conversationId)
+                        )
+                        .call()
+                        .content();
+                log.info("Chatbot request completed conversationId={} customerId={}",
+                        conversationId, customer.customerId());
+                return response;
+            } catch (CreditServiceUnavailableException e) {
+                log.error("Chatbot request failed: credit service unavailable conversationId={} customerId={} traceId={}",
+                        conversationId, customer.customerId(), traceId);
+                throw e;
+            } finally {
+                EXECUTION_CONTEXT.remove();
+            }
+        });
     }
 
     private String buildSystemPrompt(LinkedCustomerInfo customer) {
@@ -119,6 +147,38 @@ public class EbankAIAgent {
                     .append(") pour toutes les consultations et demandes de crédit de ce client.\n");
         }
         return prompt.toString();
+    }
+
+    private ToolCallback wrapCreditTool(ToolCallback delegate) {
+        String toolName = delegate.getToolDefinition().name();
+        String lowerName = toolName.toLowerCase(Locale.ROOT);
+        if (!lowerName.contains("credit")) {
+            return delegate;
+        }
+        if (lowerName.endsWith("submitcreditrequest")) {
+            return wrapIfCreditSubmissionTool(delegate);
+        }
+        return new ToolCallback() {
+            @Override
+            public ToolDefinition getToolDefinition() {
+                return delegate.getToolDefinition();
+            }
+
+            @Override
+            public ToolMetadata getToolMetadata() {
+                return delegate.getToolMetadata();
+            }
+
+            @Override
+            public String call(String toolInput) {
+                return executeCreditTool(delegate, toolInput, null, TraceContext.currentOrGenerate());
+            }
+
+            @Override
+            public String call(String toolInput, ToolContext toolContext) {
+                return executeCreditTool(delegate, toolInput, toolContext, TraceContext.currentOrGenerate());
+            }
+        };
     }
 
     private ToolCallback wrapIfCreditSubmissionTool(ToolCallback delegate) {
@@ -155,12 +215,14 @@ public class EbankAIAgent {
         Long authenticatedCustomerId;
         boolean requireConfirmation;
         String currentUserMsg;
+        String traceId;
 
         if (execCtx != null) {
             conversationId = execCtx.conversationId();
             authenticatedCustomerId = execCtx.authenticatedCustomerId();
             requireConfirmation = execCtx.requireExplicitConfirmation();
             currentUserMsg = execCtx.currentUserMessage();
+            traceId = execCtx.traceId();
         } else {
             Map<String, Object> ctx = toolContext != null ? toolContext.getContext() : Map.of();
             conversationId = (String) ctx.get(CTX_CONVERSATION_ID);
@@ -168,6 +230,7 @@ public class EbankAIAgent {
             authenticatedCustomerId = rawCust instanceof Number n ? n.longValue() : null;
             requireConfirmation = Boolean.TRUE.equals(ctx.get(CTX_REQUIRE_CONFIRMATION));
             currentUserMsg = String.valueOf(ctx.getOrDefault(CTX_USER_MESSAGE, ""));
+            traceId = TraceContext.currentOrGenerate();
         }
 
         if (requireConfirmation && !hasRecapAndConfirmation(conversationId, currentUserMsg)) {
@@ -176,7 +239,75 @@ public class EbankAIAgent {
         }
 
         String sanitizedInput = enforceAuthenticatedCustomer(toolInput, authenticatedCustomerId);
-        return delegate.call(sanitizedInput);
+        return executeCreditTool(delegate, sanitizedInput, null, traceId);
+    }
+
+    private String executeCreditTool(ToolCallback delegate,
+                                     String toolInput,
+                                     ToolContext toolContext,
+                                     String traceId) {
+        String effectiveTraceId = traceId != null ? traceId : TraceContext.currentOrGenerate();
+        String toolName = delegate.getToolDefinition().name();
+        return TraceContext.runWithTrace(effectiveTraceId, () -> {
+            try {
+                log.info("MCP tool call started tool={}", toolName);
+                String result = toolContext == null
+                        ? delegate.call(toolInput)
+                        : delegate.call(toolInput, toolContext);
+                log.info("MCP tool call succeeded tool={}", toolName);
+                return result;
+            } catch (RuntimeException ex) {
+                if (isServiceUnavailable(ex)) {
+                    log.error("MCP tool call failed tool={} cause={} creditServiceUnavailable=true",
+                            toolName, rootCauseSummary(ex));
+                    throw new CreditServiceUnavailableException(effectiveTraceId, ex);
+                }
+                log.warn("MCP tool call failed tool={} cause={}", toolName, rootCauseSummary(ex));
+                throw ex;
+            }
+        });
+    }
+
+    private boolean isServiceUnavailable(Throwable throwable) {
+        Set<Throwable> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+        Throwable current = throwable;
+        while (current != null && visited.add(current)) {
+            String descriptor = (current.getClass().getSimpleName() + " " + current.getMessage())
+                    .toLowerCase(Locale.ROOT);
+            if (descriptor.contains("connectexception")
+                    || descriptor.contains("connection refused")
+                    || descriptor.contains("failed to connect")
+                    || descriptor.contains("connection reset")
+                    || descriptor.contains("connection timed out")
+                    || descriptor.contains("request timed out")
+                    || descriptor.contains("timeoutexception")
+                    || descriptor.contains("mcptransport")
+                    || descriptor.contains("mcp transport")
+                    || descriptor.contains("transport error")
+                    || descriptor.contains("session terminated")
+                    || descriptor.contains("session with server terminated")
+                    || descriptor.contains("service unavailable")
+                    || descriptor.contains("no route to host")
+                    || descriptor.contains("socketexception")
+                    || descriptor.contains("closedchannel")
+                    || descriptor.contains("localhost:8059")) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
+    }
+
+    private String rootCauseSummary(Throwable throwable) {
+        Set<Throwable> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+        Throwable root = throwable;
+        visited.add(root);
+        while (root.getCause() != null && visited.add(root.getCause())) {
+            root = root.getCause();
+        }
+        String message = root.getMessage();
+        return root.getClass().getSimpleName()
+                + (message == null || message.isBlank() ? "" : ": " + message);
     }
 
     private boolean hasRecapAndConfirmation(String conversationId, String currentUserMsg) {

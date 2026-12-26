@@ -103,7 +103,7 @@ L'application est protégée par **Keycloak** (realm `ebank`, port `8180`) :
 - **Angular** : authentification OIDC Authorization Code + PKCE (`keycloak-js`), interceptor qui ajoute le JWT `Bearer`, guards de routes par rôle.
 - **Gateway** : validation des JWT (JWKS Keycloak), CORS limité à `http://localhost:4200` / `http://127.0.0.1:4200`, route `/EBANK-BOT/**` réservée aux rôles `CLIENT`/`CONSEILLER`.
 - **Microservices** (`credit-service`, `customer-service`, `notification-service`, `ebank-service`, `ebank-bot`) : resource servers OAuth2 avec règles de propriété et de rôles vérifiées côté serveur.
-- **Rôles** : `CLIENT` (ses propres demandes de crédit, sa fiche, ses notifications, son compte Telegram), `CONSEILLER` (liste des clients, traitement des crédits, dashboard, notifications) et `BOT` (compte technique `ebank-bot` pour les serveurs MCP et la vérification Telegram).
+- **Rôles** : `CLIENT` (ses propres demandes de crédit, sa fiche, ses notifications de décision, son compte Telegram), `CONSEILLER` (liste des comptes et des clients, traitement des crédits, dashboard, notifications de nouvelle demande) et `BOT` (compte technique `ebank-bot` pour les serveurs MCP et la vérification Telegram).
 
 Kit de démarrage et de démonstration :
 
@@ -112,6 +112,8 @@ Kit de démarrage et de démonstration :
 | Guide complet (lancement, comptes de démo, matrice des droits, dépannage) | [`SECURITY.md`](SECURITY.md) |
 | Infra Docker (Keycloak + Kafka) et realm importé | [`docker-compose.yml`](docker-compose.yml), [`keycloak/ebank-realm.json`](keycloak/ebank-realm.json) |
 | Script de démonstration API (jetons CLIENT / CONSEILLER / BOT, contrôles 401/403/200) | [`scripts/demo-security.ps1`](scripts/demo-security.ps1) |
+| Guide d'observabilité (traçabilité de bout en bout, panne simulée de `credit-service`) | [`OBSERVABILITY.md`](OBSERVABILITY.md) |
+| Script de démonstration observabilité (suivi du dépôt, panne simulée 503, corrélation logs) | [`scripts/demo-observability.ps1`](scripts/demo-observability.ps1) |
 
 Démarrage rapide :
 
@@ -122,4 +124,19 @@ cd angular-front; npm install; npm start                  # http://localhost:420
 ```
 
 Tests automatisés (sans Docker) : voir la section 8 de [`SECURITY.md`](SECURITY.md).
+
+---
+
+## Observabilité (traçabilité et pannes)
+
+Le projet propage un identifiant de trace (`X-Trace-Id` + W3C `traceparent`) depuis le chatbot
+Angular (ou tout client HTTP) à travers la gateway et `ebank-bot` jusqu'à `credit-service` via
+les appels MCP. Les logs des trois services partagent le même `traceId` (MDC). En cas
+d'indisponibilité de `credit-service`, le chatbot répond `503` avec un message clair pour le
+client et une référence technique corrélable dans les logs.
+
+| Élément | Fichier |
+|---|---|
+| Guide complet (chaîne de trace, logs, panne simulée, dépannage) | [`OBSERVABILITY.md`](OBSERVABILITY.md) |
+| Script de démonstration (suivi d'un dépôt, simulation de panne, localisation) | [`scripts/demo-observability.ps1`](scripts/demo-observability.ps1) |
 

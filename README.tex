@@ -1,0 +1,937 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage[margin=2.25cm]{geometry}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{listings}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xurl}
+\usepackage{etoolbox}
+\setlength{\headheight}{14pt}
+\setlength{\emergencystretch}{3em}
+\AtBeginEnvironment{longtable}{\small}
+\urlstyle{tt}
+
+\definecolor{ebankblue}{RGB}{13,110,253}
+\definecolor{ebankdark}{RGB}{33,37,41}
+\definecolor{codebg}{RGB}{247,248,250}
+\definecolor{codeframe}{RGB}{210,214,220}
+
+\captionsetup{font=small,labelfont={bf,color=ebankblue}}
+\setlist[itemize]{itemsep=2pt,topsep=4pt}
+\setlist[enumerate]{itemsep=3pt,topsep=4pt}
+
+\titleformat{\section}{\Large\bfseries\color{ebankblue}}{\thesection.}{0.6em}{}
+\titleformat{\subsection}{\large\bfseries\color{ebankdark}}{\thesubsection}{0.6em}{}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small E-Bank -- README}
+\fancyhead[R]{\small\leftmark}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  backgroundcolor=\color{codebg},
+  frame=single,
+  rulecolor=\color{codeframe},
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  keywordstyle=\color{ebankblue}\bfseries,
+  commentstyle=\color{gray},
+  stringstyle=\color{ebankdark},
+  extendedchars=true,
+  literate={é}{{\'e}}1 {è}{{\`e}}1 {à}{{\`a}}1 {ç}{{\c c}}1 {ù}{{\`u}}1 {ê}{{\^e}}1,
+  xleftmargin=2pt,
+  xrightmargin=2pt
+}
+
+\newcommand{\shot}[2][0.94\linewidth]{%
+  \includegraphics[width=#1]{images-readme/#2}%
+}
+
+\newcommand{\encadre}[1]{%
+  \begin{center}
+  \fcolorbox{ebankblue}{blue!4}{%
+    \begin{minipage}{0.94\linewidth}\vspace{4pt}#1\vspace{4pt}\end{minipage}}%
+  \end{center}
+}
+
+\title{%
+  \vspace{-1.5cm}
+  {\Huge\bfseries E-Bank Microservices \& Agent IA}\\[0.4cm]
+  {\Large\color{ebankblue} README --- Guide de lancement, configuration, captures et scénarios de test}\\[0.8cm]
+}
+\author{Projet \texttt{ebank-ms-app}}
+\date{Décembre 2026}
+
+\begin{document}
+\sloppy
+
+\begin{titlepage}
+\centering
+\vspace*{1.5cm}
+{\Huge\bfseries E-Bank Microservices\\[0.35cm] \& Agent IA\par}
+\vspace{0.6cm}
+{\Large\color{ebankblue} README\par}
+\vspace{0.25cm}
+{\large Guide de lancement, configuration, comptes de démonstration,\\ captures d'écran et scénarios de test\par}
+\vspace{1cm}
+
+\begin{tabular}{rl}
+\textbf{Stack} & Spring Boot 4.1.1, Spring Cloud 2025.1.3, Spring AI 1.1.2 \\
+ & Angular 22+, Bootstrap 5.3, Keycloak 26, Kafka 3.9, MCP \\
+\textbf{Architecture} & Microservices + Eureka + API Gateway + Agent Gemini \\
+\textbf{Sécurité} & OAuth2 / OIDC, rôles \texttt{CLIENT}, \texttt{CONSEILLER}, \texttt{BOT} \\
+\textbf{Observabilité} & \texttt{X-Trace-Id}, W3C \texttt{traceparent}, MDC, réponses 503 \\
+\textbf{Dépôt} & \texttt{ebank-ms-app} \\
+\end{tabular}
+
+\vfill
+\begin{minipage}{0.88\linewidth}
+\small
+\textbf{Documentation associée :} \texttt{README.md} (présentation générale),
+\texttt{SECURITY.md} (sécurité, droits, dépannage),
+\texttt{OBSERVABILITY.md} (traçabilité de bout en bout et panne simulée),
+\texttt{docker-compose.yml} (Kafka + Keycloak),
+\texttt{keycloak/ebank-realm.json} (realm importé).
+\end{minipage}
+\vspace{1.2cm}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% =============================================================================
+\section{Présentation de l'application}
+% =============================================================================
+
+\textbf{ebank-ms-app} est une application bancaire distribuée composée de microservices
+Spring Cloud et d'un agent conversationnel basé sur Spring AI, Google Gemini et le protocole
+MCP (\emph{Model Context Protocol}). Elle permet de gérer les clients, les comptes bancaires
+(courants et épargne), les demandes de crédit (dépôt, consultation, acceptation, refus) et
+les notifications, avec un assistant virtuel accessible depuis Angular et Telegram.
+
+\subsection{Composants et ports}
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{4.2cm} c >{\raggedright\arraybackslash}p{4.7cm} >{\raggedright\arraybackslash}p{5.0cm}}
+\toprule
+\textbf{Composant} & \textbf{Port} & \textbf{Technologies} & \textbf{Rôle} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Composant} & \textbf{Port} & \textbf{Technologies} & \textbf{Rôle} \\
+\midrule
+\endhead
+\texttt{discovery-service} & 8761 & Eureka Server & Annuaire de découverte des microservices \\
+\texttt{gateway-service} & 9999 & Spring Cloud Gateway (WebFlux), Resource Server JWT, CORS & Point d'entrée unique, routage Eureka, validation JWT, filtre de trace \\
+\texttt{customer-service} & 8056 & Spring Boot, JPA, H2, MCP Server & Gestion des clients et liaisons Telegram, outils MCP \\
+\texttt{ebank-service} & 8057 & Spring Boot, JPA, H2, Feign, MCP Server & Gestion des comptes bancaires, clients des comptes réservés au conseiller \\
+\texttt{credit-service} & 8059 & Spring Boot, JPA, H2, Kafka Producer, MCP Server & Demandes de crédit et décisions, publication des événements Kafka \\
+\texttt{notification-service} & 8061 & Spring Boot, JPA, H2, Kafka Consumer & Notifications des nouvelles demandes (conseiller) et décisions (client) \\
+\texttt{ebank-bot} & 8060 & Spring AI, Gemini, MCP Client, Telegram & Agent conversationnel, appels MCP authentifiés en rôle \texttt{BOT} \\
+\texttt{angular-front} & 4200 & Angular 22+, Bootstrap 5.3, keycloak-js & Interface web : crédits, comptes, clients, conseiller, notifications, Telegram, bot \\
+\texttt{keycloak} & 8180 & Keycloak 26.0.0 & Émission des jetons, realm \texttt{ebank}, rôles et comptes \\
+\texttt{kafka} & 9092 & Apache Kafka 3.9.0 (KRaft) & Bus d'événements crédit vers notifications \\
+\bottomrule
+\end{longtable}
+
+\subsection{Chaîne de traitement}
+
+\begin{enumerate}
+  \item L'utilisateur s'authentifie dans Angular via Keycloak (Authorization Code + PKCE S256).
+  \item Angular appelle la gateway (\texttt{http://localhost:9999}) avec le jeton \texttt{Bearer}.
+  \item La gateway valide le JWT, applique la règle CORS et route la requête vers le service cible via Eureka.
+  \item Pour le chatbot, la gateway transmet à \texttt{ebank-bot}, qui appelle les serveurs MCP
+        (\texttt{customer-service}, \texttt{ebank-service}, \texttt{credit-service}) avec son propre
+        jeton technique de rôle \texttt{BOT}.
+  \item Lors d'un dépôt ou d'une décision de crédit, \texttt{credit-service} publie un événement Kafka.
+        \texttt{notification-service} le consomme et crée la notification adaptée à l'audience
+        (\texttt{CONSEILLER} pour une nouvelle demande, \texttt{CLIENT} pour une décision).
+\end{enumerate}
+
+% =============================================================================
+\section{Prérequis}
+% =============================================================================
+
+\begin{itemize}
+  \item \textbf{Docker Desktop} en cours d'exécution (conteneurs Kafka et Keycloak).
+  \item \textbf{JDK 17} pour \texttt{credit-service}, \texttt{gateway-service} et \texttt{notification-service}.
+  \item \textbf{JDK 21 ou supérieur} pour \texttt{customer-service}, \texttt{ebank-service} et \texttt{ebank-bot}
+        (compilation en \texttt{release 21}).
+  \item \textbf{Node.js et npm} pour le frontend Angular.
+  \item \textbf{Powershell} pour les scripts de démonstration (\texttt{scripts/*.ps1}).
+  \item Un accès Internet pour Google Gemini (clé API \path{GEMINI_API_KEY}) et Telegram
+        (\path{TELEGRAM_TOKEN}).
+  \item Facultatif : MiKTeX/TeX Live pour recompiler ce document \LaTeX{}.
+\end{itemize}
+
+% =============================================================================
+\section{Configuration}
+% =============================================================================
+
+\subsection{Docker Compose : Kafka et Keycloak}
+
+Le fichier \texttt{docker-compose.yml} démarre deux conteneurs : Kafka en mode KRaft et Keycloak
+avec import automatique du realm \texttt{keycloak/ebank-realm.json}.
+
+\begin{lstlisting}
+docker compose up -d
+docker compose ps
+\end{lstlisting}
+
+\begin{itemize}
+  \item Keycloak : \texttt{http://localhost:8180} --- realm \texttt{ebank},
+        console d'administration \texttt{admin / admin}.
+  \item Kafka : \texttt{localhost:9092}.
+\end{itemize}
+
+\encadre{\textbf{Important} : le realm n'est importé qu'à la création du conteneur Keycloak.
+Si Keycloak avait déjà été lancé avant l'ajout du client \texttt{ebank-bot} ou du rôle \texttt{BOT},
+recréez les conteneurs avec \texttt{docker compose down} puis \texttt{docker compose up -d}.
+Vérifiez ensuite l'URI de découverte OpenID :
+\texttt{http://localhost:8180/realms/ebank/}\allowbreak
+\texttt{.well-known/}\allowbreak\texttt{openid-configuration}.}
+
+\subsection{Configuration Kafka}
+
+\subsubsection*{Service Kafka}
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{5.4cm} >{\raggedright\arraybackslash}p{9.8cm}}
+\toprule
+\textbf{Paramètre} & \textbf{Valeur / rôle} \\
+\midrule
+Image & \texttt{apache/kafka:3.9.0} (conteneur \texttt{ebank-kafka}) \\
+Port & \texttt{9092:9092} (listener \texttt{PLAINTEXT}) \\
+Mode & KRaft (pas de ZooKeeper) : \texttt{KAFKA\_PROCESS\_ROLES=broker,controller} \\
+Node ID & \texttt{KAFKA\_NODE\_ID=1} \\
+Listeners & \texttt{PLAINTEXT://:9092} et \texttt{CONTROLLER://:9093} \\
+Advertised listener & \texttt{PLAINTEXT://localhost:9092} \\
+Contrôleur & listener \texttt{CONTROLLER}, quorum \texttt{1@localhost:9093} \\
+Réplication & facteurs \texttt{1} pour offsets, transactions et min ISR \\
+Partitions par défaut & \texttt{KAFKA\_NUM\_PARTITIONS=3}, délai de rééquilibrage initial \texttt{0} \\
+\bottomrule
+\end{longtable}
+
+\subsubsection*{Topics}
+
+Les topics sont déclarés par \texttt{KafkaTopicConfig} dans \texttt{credit-service} avec
+\textbf{3 partitions} et \textbf{1 réplica}.
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{4.2cm} c c >{\raggedright\arraybackslash}p{2.9cm} >{\raggedright\arraybackslash}p{4.9cm}}
+\toprule
+\textbf{Topic} & \textbf{Part.} & \textbf{Répl.} & \textbf{Producteur / événement} & \textbf{Consommateur / effet} \\
+\midrule
+\path{credit-created-events} & 3 & 1 & \path{credit-service}, \path{CreditEvent.created} lors de \texttt{POST /credits} &
+\path{notification-service} : notification « Nouvelle demande de crédit » (audience \path{CONSEILLER}) \\
+\path{credit-decision-events} & 3 & 1 & \path{credit-service}, \path{CreditEvent.decided} lors d'acceptation ou de refus &
+\path{notification-service} : notification « Demande de crédit acceptée / refusée » (audience \path{CLIENT}) \\
+\bottomrule
+\end{longtable}
+
+\subsubsection*{Producteur et consommateur}
+
+\begin{lstlisting}
+# credit-service (producteur)
+spring.kafka.bootstrap-servers=${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+spring.kafka.producer.key-serializer=org.apache.kafka.common.serialization.StringSerializer
+spring.kafka.producer.value-serializer=org.apache.kafka.common.serialization.StringSerializer
+spring.kafka.producer.acks=all
+spring.kafka.producer.retries=3
+spring.kafka.producer.properties.max.block.ms=3000
+ebank.kafka.topics.credit-created=credit-created-events
+ebank.kafka.topics.credit-decision=credit-decision-events
+
+# notification-service (consommateur)
+spring.kafka.bootstrap-servers=${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+spring.kafka.consumer.group-id=notification-service-group
+spring.kafka.consumer.auto-offset-reset=earliest
+spring.kafka.consumer.key-deserializer=org.apache.kafka.common.serialization.StringDeserializer
+spring.kafka.consumer.value-deserializer=org.apache.kafka.common.serialization.StringDeserializer
+ebank.kafka.topics.credit-created=credit-created-events
+ebank.kafka.topics.credit-decision=credit-decision-events
+\end{lstlisting}
+
+Points clés :
+\begin{itemize}
+  \item Les messages sont des chaînes JSON sérialisées par \texttt{credit-service} et relues par
+        \texttt{notification-service} (Jackson), avec une clé d'événement pour l'idempotence.
+  \item \texttt{notification-service} écoute les deux topics dans le groupe
+        \texttt{notification-service-group} et traite chaque événement pour créer la notification
+        correspondant à son audience.
+  \item \texttt{acks=all} et \texttt{retries=3} fiabilisent la publication ; \texttt{max.block.ms=3000}
+        limite l'attente si Kafka est indisponible.
+  \item La variable d'environnement \texttt{KAFKA\_BOOTSTRAP\_SERVERS} permet de pointer vers un
+        autre broker (défaut \texttt{localhost:9092}).
+\end{itemize}
+
+Vérification des topics et des messages :
+
+\begin{lstlisting}
+docker exec ebank-kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list
+docker exec ebank-kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --describe
+\end{lstlisting}
+
+\subsection{Keycloak, OIDC et rôles}
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{3cm} >{\raggedright\arraybackslash}p{4cm} >{\raggedright\arraybackslash}p{8.2cm}}
+\toprule
+\textbf{Client} & \textbf{Type} & \textbf{Usage} \\
+\midrule
+\texttt{ebank-front} & Public (PKCE S256), direct access grants activés pour les tests & Connexion de l'interface Angular et obtention de jetons de démonstration \\
+\texttt{ebank-bot} & Confidentiel, service accounts activés, secret de dev \texttt{ebank-bot-secret} & Jeton technique de rôle \texttt{BOT} pour les serveurs MCP et la vérification Telegram \\
+\bottomrule
+\end{longtable}
+
+Le claim \texttt{customer\_id} est produit par un mapper d'attribut utilisateur
+(\texttt{customerId} $\rightarrow$ \texttt{customer\_id}) sur le client \texttt{ebank-front}.
+Les resource servers valident le jeton via
+\path{KEYCLOAK_ISSUER_URI} (défaut \path{http://localhost:8180/realms/ebank}).
+
+\subsection{Variables d'environnement}
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{5.7cm} >{\raggedright\arraybackslash}p{3.8cm} >{\raggedright\arraybackslash}p{5.7cm}}
+\toprule
+\textbf{Variable} & \textbf{Défaut} & \textbf{Rôle} \\
+\midrule
+\path{KEYCLOAK_ISSUER_URI} & \path{http://localhost:8180/realms/ebank} & URI d'émetteur validée par les resource servers \\
+\path{KEYCLOAK_TOKEN_URI} & \path{.../protocol/openid-connect/token} & Endpoint token utilisé par \path{ebank-bot} \\
+\path{EBANK_BOT_CLIENT_ID} & \path{ebank-bot} & Client technique du bot \\
+\path{EBANK_BOT_CLIENT_SECRET} & \path{ebank-bot-secret} (dev) & Secret du client technique du bot \\
+\path{GEMINI_API_KEY} & \emph{obligatoire} & Clé Google GenAI pour le chatbot \\
+\path{TELEGRAM_TOKEN} & \emph{obligatoire} & Jeton du bot Telegram \\
+\path{SPRING_AI_GOOGLE_GENAI_CHAT_OPTIONS_MODEL} & \path{gemini-3.8-flash} & Modèle Gemini ; ex. \path{gemini-3.1-flash-lite-preview} en secours \\
+\path{CUSTOMER_SERVICE_URL} & \path{http://localhost:8056} & URL de \path{customer-service} vue par le bot \\
+\path{KAFKA_BOOTSTRAP_SERVERS} & \path{localhost:9092} & Adresse du broker Kafka \\
+\path{TELEGRAM_BOT_USERNAME} & vide & Nom d'utilisateur du bot Telegram (optionnel) \\
+\path{DISCORD_TOKEN} & vide & Jeton Discord (optionnel) \\
+\bottomrule
+\end{longtable}
+
+Exemple PowerShell avant de lancer \texttt{ebank-bot} :
+
+\begin{lstlisting}
+$env:GEMINI_API_KEY = "votre-cle-gemini"
+$env:TELEGRAM_TOKEN = "votre-token-telegram"
+# En cas de quota atteint sur le modele par defaut :
+$env:SPRING_AI_GOOGLE_GENAI_CHAT_OPTIONS_MODEL = "gemini-3.1-flash-lite-preview"
+\end{lstlisting}
+
+\subsection{Bases H2 en mémoire}
+
+Chaque service métier utilise une base H2 en mémoire dédiée :
+\texttt{customer-db}, \texttt{accounts-db}, \texttt{credit-db}, \texttt{notification-db}.
+Les URL contiennent \texttt{DB\_CLOSE\_DELAY=-1} afin que la base ne soit pas supprimée lorsque
+HikariCP recycle toutes ses connexions après une longue durée de vie du processus. Les données
+sont réinitialisées à chaque redémarrage du service (jeu de données de démonstration).
+
+% =============================================================================
+\section{Comptes de démonstration}
+% =============================================================================
+
+Realm : \texttt{ebank}. Console d'administration : \texttt{http://localhost:8180}
+(\texttt{admin / admin}).
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{3.3cm} >{\raggedright\arraybackslash}p{2.2cm} c c >{\raggedright\arraybackslash}p{4.8cm}}
+\toprule
+\textbf{Utilisateur} & \textbf{Mot de passe} & \textbf{Rôle} & \texttt{customer\_id} & \textbf{Usage} \\
+\midrule
+\path{mohammed} & \path{client123} & \path{CLIENT} & 1 & Déposer ses crédits, voir sa fiche et ses notifications, lier Telegram, utiliser le bot \\
+\path{imane} & \path{client123} & \path{CLIENT} & 2 & Vérifier l'isolation des données entre clients \\
+\path{yassine} & \path{client123} & \path{CLIENT} & 3 & Idem \\
+\path{conseiller} & \path{conseiller123} & \path{CONSEILLER} & --- & Lister clients et comptes, traiter les crédits, dashboard, notifications des nouvelles demandes \\
+\path{service-account-ebank-bot} & \emph{client credentials} & \path{BOT} & --- & Compte technique du bot (client \path{ebank-bot}, secret \path{ebank-bot-secret}) \\
+\bottomrule
+\end{longtable}
+
+\subsection{Règles d'accès principales}
+
+\begin{itemize}
+  \item \textbf{CLIENT} : accède à \texttt{/credits} (ses propres demandes), \texttt{/notifications}
+        (décisions le concernant, audience \texttt{CLIENT}), \texttt{/telegram} et \texttt{/bot}.
+        L'accès à \texttt{/accounts}, \texttt{/customers} et \texttt{/advisor} lui est refusé
+        (redirection Angular et \texttt{403} côté API).
+  \item \textbf{CONSEILLER} : accède à \texttt{/accounts}, \texttt{/customers}, \texttt{/advisor}
+        et aux notifications des nouvelles demandes (audience \texttt{CONSEILLER}). Il ne peut pas
+        déposer de demande de crédit (\texttt{403} sur \texttt{POST /credits}).
+  \item \textbf{BOT} : seul rôle autorisé sur les endpoints \texttt{/mcp} des serveurs MCP et sur
+        les endpoints internes Telegram de \texttt{customer-service}. Il ne peut pas appeler
+        \texttt{/chat}, \texttt{/telegram/**} ni \texttt{/EBANK-BOT/**}.
+  \item Les guards Angular ne sont qu'un confort : les rôles et la propriété des données sont
+        vérifiés côté serveur (gateway et chaque microservice).
+\end{itemize}
+
+% =============================================================================
+\section{Lancement de l'application}
+% =============================================================================
+
+\subsection{Étapes de lancement depuis la racine du dépôt}
+
+\begin{enumerate}
+  \item \textbf{Démarrer Kafka et Keycloak} :
+  \begin{lstlisting}
+docker compose up -d
+docker compose ps
+  \end{lstlisting}
+  Attendre que Keycloak réponde sur
+  \path{http://localhost:8180/realms/ebank/.well-known/openid-configuration}.
+
+  \item \textbf{Démarrer les services Spring} dans l'ordre conseillé
+        (\texttt{discovery-service} d'abord, puis les autres). Dans un terminal par service :
+  \begin{lstlisting}
+.\mvnw.cmd -f discovery-service\pom.xml spring-boot:run
+.\mvnw.cmd -f gateway-service\pom.xml spring-boot:run
+.\mvnw.cmd -f customer-service\pom.xml spring-boot:run
+.\mvnw.cmd -f ebank-service\pom.xml spring-boot:run
+.\mvnw.cmd -f credit-service\pom.xml spring-boot:run
+.\mvnw.cmd -f notification-service\pom.xml spring-boot:run
+
+# Definir GEMINI_API_KEY, TELEGRAM_TOKEN et JAVA_HOME (JDK 21+) avant :
+.\mvnw.cmd -f ebank-bot\pom.xml spring-boot:run
+  \end{lstlisting}
+  Sous Windows, si le JDK par défaut est 17 pour les modules Java 21 :
+  \begin{lstlisting}
+$env:JAVA_HOME = "C:\Users\<utilisateur>\.jdks\openjdk-26.0.2"
+  \end{lstlisting}
+  Les services peuvent aussi être lancés depuis IntelliJ IDEA via leurs classes
+  \texttt{*Application} (penser à définir \path{GEMINI_API_KEY}, \path{TELEGRAM_TOKEN}
+  et, si besoin, \path{SPRING_AI_GOOGLE_GENAI_CHAT_OPTIONS_MODEL} dans la configuration
+  d'exécution de \texttt{EbankBotApplication}).
+
+  \item \textbf{Démarrer Angular} :
+  \begin{lstlisting}
+cd angular-front
+npm install
+npm start
+  \end{lstlisting}
+  Ouvrir \path{http://localhost:4200} : redirection automatique vers la page de connexion Keycloak.
+\end{enumerate}
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{3.6cm} >{\raggedright\arraybackslash}p{11.6cm}}
+\toprule
+\textbf{Vérification} & \textbf{URL / commande attendue} \\
+\midrule
+Eureka & \path{http://localhost:8761} : services enregistrés \\
+Santé gateway & \texttt{GET} \path{http://localhost:9999/actuator/health} $\rightarrow$ \texttt{UP} \\
+Santé bot & \texttt{GET} \path{http://localhost:8060/actuator/health} $\rightarrow$ \texttt{UP} \\
+Santé crédit & \texttt{GET} \path{http://localhost:8059/actuator/health} $\rightarrow$ \texttt{UP} \\
+Keycloak & \path{http://localhost:8180/realms/ebank/.well-known/openid-configuration} \\
+Frontend & \path{http://localhost:4200} \\
+Kafka & \texttt{docker compose ps} : conteneur \path{ebank-kafka} actif \\
+\bottomrule
+\end{longtable}
+
+\encadre{\textbf{Mode IntelliJ :} les journaux des services s'affichent dans les consoles
+\emph{Run} d'IntelliJ et non dans les fichiers \texttt{\%TEMP\%\textbackslash ebank-observability}.
+Pour le script d'observabilité, utilisez alors l'option \texttt{-SkipLogCheck} (voir
+section~\ref{sec:observabilite}).}
+
+% =============================================================================
+\section{Captures d'écran de l'application}
+% =============================================================================
+
+Cette section regroupe les captures des interfaces principales. Les captures des scénarios
+de test (chatbot, Telegram, notifications, observabilité) se trouvent dans la
+section~\ref{sec:scenarios}.
+
+\subsection{Authentification Keycloak et console d'administration}
+
+\begin{figure}[H]
+  \centering
+  \shot[0.92\linewidth]{kecloak_login.png}
+  \caption{Page de connexion Keycloak du realm \texttt{ebank} (exemple avec \texttt{mohammed}).}
+  \label{fig:keycloak-login}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \shot[0.95\linewidth]{kecloak_interface.png}
+  \caption{Console d'administration Keycloak : clients du realm \texttt{ebank}, dont
+  \texttt{ebank-front} et \texttt{ebank-bot}.}
+  \label{fig:keycloak-admin}
+\end{figure}
+
+\subsection{Interface conseiller : comptes et clients}
+
+\begin{figure}[H]
+  \centering
+  \shot[0.94\linewidth]{consiellier_login.png}
+  \caption{Connexion Keycloak avec le compte \texttt{conseiller} (rôle \texttt{CONSEILLER}).}
+  \label{fig:conseiller-login}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \shot[0.95\linewidth]{liste des comptes_interface.png}
+  \caption{Page \texttt{/accounts} du conseiller : liste des comptes bancaires, formulaire de
+  création et validation du solde initial.}
+  \label{fig:accounts}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \shot[0.95\linewidth]{clients_interface.png}
+  \caption{Page \texttt{/customers} du conseiller : liste des clients et ajout d'un nouveau client.}
+  \label{fig:clients}
+\end{figure}
+
+\subsection{Interface client : demande de crédit}
+
+\begin{figure}[H]
+  \centering
+  \shot[0.95\linewidth]{credit_interface.png}
+  \caption{Page \texttt{/credits} du client \texttt{mohammed} : dépôt d'une demande et liste de
+  ses demandes avec leur statut.}
+  \label{fig:credits}
+\end{figure}
+
+\subsection{Liaison Telegram}
+
+\begin{figure}[H]
+  \centering
+  \shot[0.95\linewidth]{telegramm_interface1.png}
+  \caption{Page \texttt{/telegram} : génération d'un code de liaison temporaire à envoyer au
+  chatbot Telegram.}
+  \label{fig:telegram-page1}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \shot[0.95\linewidth]{telegramm_interface2.png}
+  \caption{Page \texttt{/telegram} : compte Telegram associé à l'identité E-Bank du client.}
+  \label{fig:telegram-page2}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \shot[0.36\linewidth]{telegramm_interface_connection.png.jpeg}
+  \caption{Conversation Telegram avec le bot \texttt{EbankBot67} : envoi de la commande
+  \texttt{/link EBK-...} et confirmation de l'association au client \texttt{Mohammed}.}
+  \label{fig:telegram-bot-link}
+\end{figure}
+
+% =============================================================================
+\section{Scénarios de test}
+\label{sec:scenarios}
+% =============================================================================
+
+\subsection{Scénario 1 --- Vérification du démarrage}
+
+\begin{enumerate}
+  \item Lancer \texttt{docker compose up -d} puis les sept services Spring et Angular.
+  \item Vérifier les endpoints de santé et Eureka (tableau de la section 5).
+  \item Ouvrir \texttt{http://localhost:4200} : la redirection vers Keycloak doit fonctionner.
+\end{enumerate}
+
+\textbf{Résultat attendu :} tous les services sont enregistrés dans Eureka, les endpoints de santé
+répondent \texttt{UP}, la page de connexion Keycloak s'affiche.
+
+\subsection{Scénario 2 --- Authentification, rôles et isolation}
+
+\begin{enumerate}
+  \item Se connecter avec \texttt{mohammed / client123} (rôle \texttt{CLIENT}).
+        La navbar n'affiche ni \emph{Accounts}, ni \emph{Clients}, ni \emph{Conseiller}.
+        Une navigation manuelle vers \texttt{/accounts}, \texttt{/customers} ou \texttt{/advisor}
+        redirige vers \texttt{/credits}.
+  \item Vérifier qu'un compte \texttt{CLIENT} est refusé sur les API réservées :
+\end{enumerate}
+
+\begin{lstlisting}
+$token = (Invoke-RestMethod -Method Post `
+  -Uri "http://localhost:8180/realms/ebank/protocol/openid-connect/token" `
+  -ContentType "application/x-www-form-urlencoded" `
+  -Body "grant_type=password&client_id=ebank-front&username=mohammed&password=client123").access_token
+
+Invoke-WebRequest -Uri "http://localhost:9999/accounts" -Headers @{ Authorization = "Bearer $token" } -UseBasicParsing
+# -> 403 Forbidden (accounts reserve au CONSEILLER)
+
+Invoke-WebRequest -Uri "http://localhost:9999/customers" -Headers @{ Authorization = "Bearer $token" } -UseBasicParsing
+# -> 403 Forbidden (liste des clients reservee au CONSEILLER)
+\end{lstlisting}
+
+\begin{enumerate}\setcounter{enumi}{2}
+  \item Se connecter avec \texttt{conseiller / conseiller123} : la navbar affiche \emph{Accounts},
+        \emph{Clients}, \emph{Conseiller} et \emph{Notifications}.
+        Un dépôt de crédit (\texttt{POST /credits}) est refusé en \texttt{403}.
+  \item Se connecter avec \texttt{imane / client123} : aucune demande ni notification de
+        \texttt{mohammed} n'est visible.
+  \item Vérifier l'audience des notifications : le client ne voit que les décisions
+        (acceptation/refus), le conseiller ne voit que les nouvelles demandes.
+\end{enumerate}
+
+\textbf{Résultat attendu :} isolation des données et refus \texttt{403} conformes à la matrice
+des autorisations.
+
+\subsection{Scénario 3 --- Demande de crédit depuis Angular et notifications}
+
+\begin{enumerate}
+  \item Connecté avec \texttt{mohammed}, ouvrir \texttt{/credits}, saisir un montant
+        (par exemple \texttt{2000} MAD), une durée (par exemple \texttt{12} mois) et un type,
+        puis cliquer sur \textbf{Déposer la demande}.
+  \item Une bannière de succès affiche la référence UUID et le statut \emph{En attente} ;
+        la demande apparaît dans « Mes demandes de crédit ».
+  \item Se connecter avec \texttt{conseiller}, ouvrir \texttt{/advisor}, accepter la demande.
+        Un message de succès s'affiche et le compteur des demandes acceptées augmente.
+  \item Revenir avec \texttt{mohammed} sur \texttt{/notifications} : la notification
+        « Demande de crédit acceptée » est visible (audience \texttt{CLIENT}).
+  \item Vérifier que le conseiller, dans \texttt{/notifications}, voit la notification
+        « Nouvelle demande de crédit » (audience \texttt{CONSEILLER}), pas la décision.
+\end{enumerate}
+
+\textbf{Résultat attendu :} flux complet Angular $\rightarrow$ \texttt{credit-service} $\rightarrow$
+Kafka (\texttt{credit-created-events} puis \texttt{credit-decision-events}) $\rightarrow$
+\texttt{notification-service} $\rightarrow$ notifications par audience.
+
+\subsection{Scénario 4 --- Demande de crédit via le chatbot Angular}
+
+\begin{enumerate}
+  \item Connecté avec \texttt{mohammed}, ouvrir la page \texttt{/bot}.
+  \item Envoyer par exemple :
+        \begin{quote}\emph{« Je suis mohammed. Je veux déposer une demande de crédit de 1000 MAD
+        sur 5 mois avec type de crédit PERSONAL. »}\end{quote}
+  \item Le bot répond par un récapitulatif et demande confirmation. Répondre \texttt{oui}.
+  \item Le bot confirme l'enregistrement avec une référence et le statut \texttt{PENDING}.
+  \item Avec \texttt{conseiller}, ouvrir \texttt{/advisor} et accepter la demande.
+  \item Avec \texttt{mohammed}, vérifier la notification d'acceptation dans \texttt{/notifications}.
+        Avec \texttt{conseiller}, vérifier la notification de nouvelle demande.
+\end{enumerate}
+
+\begin{figure}[H]
+  \centering
+  \shot[0.95\linewidth]{test credit depuis bot.png}
+  \caption{Chatbot Angular : récapitulatif de la demande avant confirmation.}
+  \label{fig:bot-recap}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \shot[0.95\linewidth]{test credit depuis bot2.png}
+  \caption{Chatbot Angular : demande enregistrée avec succès (référence et statut \texttt{PENDING}).}
+  \label{fig:bot-saved}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \shot[0.95\linewidth]{test credit depuis bot._accepter_credit_consieller.png}
+  \caption{Tableau de bord conseiller : acceptation d'une demande déposée via le chatbot Angular.}
+  \label{fig:bot-accept}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \shot[0.95\linewidth]{test credit depuis bot._notification_client.png}
+  \caption{Notifications du client : décisions d'acceptation (audience \texttt{CLIENT}).}
+  \label{fig:bot-notif-client}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \shot[0.95\linewidth]{test credit depuis bot._notification_consieller.png}
+  \caption{Notifications du conseiller : nouvelles demandes de crédit (audience \texttt{CONSEILLER}).}
+  \label{fig:bot-notif-conseiller}
+\end{figure}
+
+\textbf{Résultat attendu :} le bot crée la demande via l'outil MCP \texttt{credit-service},
+la décision du conseiller produit l'événement Kafka et chaque acteur reçoit la notification
+de son audience.
+
+\subsection{Scénario 5 --- Liaison Telegram et demande de crédit via Telegram}
+
+\begin{enumerate}
+  \item Avec \texttt{mohammed}, ouvrir \texttt{/telegram} et générer un code de liaison
+        (\texttt{/link EBK-XXXXXX}).
+  \item Dans Telegram, ouvrir la conversation avec le bot \texttt{EbankBot67} et envoyer la
+        commande \texttt{/link EBK-XXXXXX}. Le bot confirme l'association à l'identité
+        E-Bank du client.
+  \item Envoyer au bot :
+        \begin{quote}\emph{« Je suis le mohammed. Je veux déposer une demande de crédit de
+        5000 MAD sur 2 mois avec type de credit est PERSONAL. »}\end{quote}
+  \item Confirmer avec \texttt{Oui}. Le bot renvoie la référence et le statut \texttt{PENDING}.
+  \item Le conseiller accepte la demande dans \texttt{/advisor}.
+  \item Envoyer \texttt{Verifier le status de mon credit} au bot : le statut \texttt{ACCEPTED}
+        doit apparaître pour la demande concernée.
+\end{enumerate}
+
+\begin{figure}[H]
+  \centering
+  \shot[0.36\linewidth]{test credit depuis telegramm.png.jpeg}
+  \caption{Telegram : dépôt d'une demande de crédit, récapitulatif et confirmation.}
+  \label{fig:tg-create}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \shot[0.95\linewidth]{test credit depuis telegramm._accepter_credit_consieller.png}
+  \caption{Tableau de bord conseiller : acceptation de la demande déposée via Telegram.}
+  \label{fig:tg-accept}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \shot[0.36\linewidth]{test credit depuis telegramm._verfier_statu.png.jpeg}
+  \caption{Telegram : vérification du statut des demandes de crédit du client.}
+  \label{fig:tg-status}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \shot[0.95\linewidth]{test credit depuis telegramm._notification_client.png}
+  \caption{Notification client après acceptation de la demande déposée via Telegram.}
+  \label{fig:tg-notif-client}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \shot[0.95\linewidth]{test credit depuis telegramm_notification_consieller.jpeg.png}
+  \caption{Notification conseiller de la nouvelle demande déposée via Telegram.}
+  \label{fig:tg-notif-conseiller}
+\end{figure}
+
+\textbf{Résultat attendu :} l'association Telegram est vérifiée par le bot en rôle \texttt{BOT},
+la demande est créée pour le bon client, et les notifications suivent les mêmes audiences que
+pour les canaux Angular et chatbot.
+
+\subsection{Scénario 6 --- Observabilité et simulation d'indisponibilité}
+\label{sec:observabilite}
+
+\subsubsection*{Principe de traçabilité}
+
+Un identifiant \texttt{X-Trace-Id} (32 caractères hexadécimaux) et l'en-tête W3C
+\texttt{traceparent} sont propagés de proche en proche :
+
+\begin{center}
+\texttt{Angular} $\rightarrow$ \texttt{gateway-service} $\rightarrow$ \texttt{ebank-bot}
+$\rightarrow$ MCP $\rightarrow$ \texttt{credit-service}
+\end{center}
+
+Chaque service place le \texttt{traceId} dans son MDC et le journalise avec le motif
+\texttt{\%5p [traceId=\%X\{traceId:-\}]}. En cas de panne de \texttt{credit-service}, le bot
+transforme l'échec de transport MCP en \texttt{CreditServiceUnavailableException} et le
+contrôleur renvoie une réponse \texttt{503} conviviale avec la référence technique.
+
+\subsubsection*{Test nominal --- suivre un dépôt de crédit}
+
+\begin{enumerate}
+  \item Vérifier que la gateway (\texttt{9999}), le bot (\texttt{8060}) et \texttt{credit-service}
+        (\texttt{8059}) sont \texttt{UP}.
+  \item Lancer le script de démonstration :
+  \begin{lstlisting}
+powershell -ExecutionPolicy Bypass -File .\scripts\demo-observability.ps1
+  \end{lstlisting}
+  Le script obtient un jeton \texttt{CLIENT}, envoie au bot une demande de crédit
+  (\texttt{12000 MAD} sur \texttt{24} mois) puis la confirmation, récupère le \texttt{X-Trace-Id}
+  et recherche ce traceId dans les logs des trois services.
+  \item Si les services tournent depuis IntelliJ (logs dans les consoles et non dans les fichiers
+        \texttt{\%TEMP\%}), utiliser :
+  \begin{lstlisting}
+powershell -ExecutionPolicy Bypass -File .\scripts\demo-observability.ps1 -SkipLogCheck
+  \end{lstlisting}
+  puis rechercher le traceId affiché (\texttt{Ctrl+F}) dans les consoles Run d'IntelliJ.
+\end{enumerate}
+
+\begin{figure}[H]
+  \centering
+  \shot[0.95\linewidth]{test_observibilite.png}
+  \caption{Scénario nominal : réponses HTTP 200 et \texttt{X-Trace-Id} récupéré pour le dépôt
+  de crédit.}
+  \label{fig:obs-nominal}
+\end{figure}
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{2.7cm} >{\raggedright\arraybackslash}p{11.5cm}}
+\toprule
+\textbf{Service} & \textbf{Lignes de log attendues pour le même traceId} \\
+\midrule
+\texttt{gateway-service} & \texttt{Gateway request traceId=<id> method=GET path=/EBANK-BOT/chat} \\
+\texttt{ebank-bot} & \texttt{Chatbot request started conversationId=...}, puis
+\texttt{MCP tool call started tool=submitCreditRequest} et \texttt{MCP tool call succeeded tool=submitCreditRequest} \\
+\texttt{credit-service} & \texttt{Credit request received ...}, puis \texttt{Credit request saved id=<uuid> ... status=PENDING} \\
+\bottomrule
+\end{longtable}
+
+\textbf{Résultat attendu :} le même traceId est présent dans les logs de la gateway, du bot et de
+\texttt{credit-service} ; le dépôt aboutit (HTTP 200) et une référence de crédit est renvoyée.
+
+\encadre{\textbf{Cas des services lancés depuis IntelliJ :} les fichiers de logs
+\texttt{\%TEMP\%\textbackslash ebank-observability\textbackslash*.log} ne sont pas alimentés.
+Le script échoue alors à l'étape de corrélation des logs ; c'est le comportement illustré par
+la figure~\ref{fig:obs-log-missing}. Utilisez \texttt{-SkipLogCheck} et vérifiez manuellement
+les consoles Run.}
+
+\begin{figure}[H]
+  \centering
+  \shot[0.95\linewidth]{test_observibilite2.png}
+  \caption{Cas des logs non redirigés : le traceId n'est pas trouvé dans les fichiers, car les
+  services écrivent dans les consoles IntelliJ ; la réponse HTTP 200 et le traceId restent
+  corrects.}
+  \label{fig:obs-log-missing}
+\end{figure}
+
+\subsubsection*{Simulation de l'indisponibilité de \texttt{credit-service}}
+
+\begin{enumerate}
+  \item Arrêter \texttt{CreditServiceApplication} (depuis IntelliJ) ou lancer le scénario
+        automatisé :
+  \begin{lstlisting}
+powershell -ExecutionPolicy Bypass -File .\scripts\demo-observability.ps1 -SimulateOutage
+  \end{lstlisting}
+  Le script arrête le processus à l'écoute sur \texttt{8059}, vérifie que la gateway et le bot
+  restent \texttt{UP} et que \texttt{credit-service} est \texttt{DOWN}, interroge le chatbot,
+  corrèle les logs puis redémarre \texttt{credit-service} via Maven.
+  \item En manuel, envoyer au chatbot :
+        \begin{quote}\emph{« Je suis le client 1. Quelles sont mes demandes de crédit ? »}\end{quote}
+\end{enumerate}
+
+\begin{figure}[H]
+  \centering
+  \shot[0.95\linewidth]{test_observibilite3.png}
+  \caption{Scénario de panne : \texttt{credit-service} est \texttt{DOWN}, le chatbot répond
+  HTTP 503 avec un message clair et un \texttt{X-Trace-Id}.}
+  \label{fig:obs-outage}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \shot[0.95\linewidth]{test_observibilite4.png}
+  \caption{Localisation de la panne et redémarrage de \texttt{credit-service} : trace absente
+  du service indisponible, présente dans la gateway et le bot.}
+  \label{fig:obs-outage-locate}
+\end{figure}
+
+Réponse attendue pendant la panne :
+
+\begin{lstlisting}
+HTTP/1.1 503 Service Unavailable
+Content-Type: text/plain;charset=UTF-8
+X-Trace-Id: <traceId>
+Retry-After: 30
+
+Le service de credit est momentanement indisponible. Votre demande n'a pas ete enregistree.
+Merci de reessayer dans quelques instants. Reference technique : <traceId>
+\end{lstlisting}
+
+\begin{itemize}
+  \item \textbf{Gateway et bot} : \texttt{GET /actuator/health} = \texttt{UP}.
+  \item \textbf{Crédit} : \path{http://localhost:8059/actuator/health} = \texttt{DOWN} ou
+        connexion refusée.
+  \item \textbf{Logs} : traceId présent dans la gateway et le bot, absent de \texttt{credit-service} ;
+        dans le bot, lignes \texttt{MCP tool call failed ... creditServiceUnavailable=true} et
+        \texttt{Credit service unavailable, returning friendly 503}.
+  \item \textbf{Reprise} : relancer \texttt{credit-service}, attendre \texttt{UP}, puis renvoyer
+        la requête. Si le premier appel renvoie une erreur transitoire
+        \texttt{MCP session with server terminated}, elle est traduite en 503 convivial ;
+        réessayer après quelques secondes pour rétablir la session MCP.
+\end{itemize}
+
+\encadre{\textbf{Conflit de port après \texttt{-SimulateOutage} :} le script redémarre
+\texttt{credit-service} via Maven en arrière-plan. Avant de le relancer depuis IntelliJ,
+arrêter le processus Maven/Java qui écoute sur \texttt{8059} (vérifier avec
+\texttt{Get-NetTCPConnection -LocalPort 8059 -State Listen}), sinon IntelliJ échoue avec
+« Port 8059 was already in use ».}
+
+\subsection{Scénario 7 --- Sécurité API automatisée}
+
+Avec la stack démarrée, exécuter depuis la racine :
+
+\begin{lstlisting}
+powershell -ExecutionPolicy Bypass -File .\scripts\demo-security.ps1
+\end{lstlisting}
+
+Le script obtient des jetons \texttt{CLIENT} (\texttt{mohammed}), \texttt{CONSEILLER} et
+\texttt{BOT}, puis vérifie : authentification et refus du gateway, création de crédit pour soi
+et refus pour autrui, acceptation par le conseiller, comptes réservés au conseiller,
+propriété des fiches clients et des notifications, refus du jeton \texttt{BOT} sur
+\texttt{/chat}, \texttt{/telegram/**} et \texttt{/EBANK-BOT/**}, et accès \texttt{/mcp}
+réservé au rôle \texttt{BOT}. Le script affiche un récapitulatif \texttt{OK}/\texttt{FAIL} et
+renvoie le code de sortie 1 en cas d'échec.
+
+Options : \texttt{-KeycloakUrl}, \texttt{-GatewayUrl}, \texttt{-CustomerServiceUrl},
+\texttt{-EbankServiceUrl}, \texttt{-CreditServiceUrl}, \texttt{-BotServiceUrl},
+\texttt{-BotClientSecret}.
+
+\subsection{Scénario 8 --- Tests automatisés}
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{3.2cm} >{\raggedright\arraybackslash}p{8.4cm} c}
+\toprule
+\textbf{Module} & \textbf{Commande (depuis la racine)} & \textbf{Tests} \\
+\midrule
+\texttt{credit-service} & \texttt{.\textbackslash mvnw.cmd -f credit-service\textbackslash pom.xml test} & 14 \\
+\texttt{gateway-service} & \texttt{.\textbackslash mvnw.cmd -f gateway-service\textbackslash pom.xml test} & 12 \\
+\texttt{customer-service} & \texttt{.\textbackslash mvnw.cmd -f customer-service\textbackslash pom.xml test} & 10 \\
+\texttt{notification-service} & \texttt{.\textbackslash mvnw.cmd -f notification-service\textbackslash pom.xml test} & 7 \\
+\texttt{ebank-service} & \texttt{.\textbackslash mvnw.cmd -f ebank-service\textbackslash pom.xml test} & 8 \\
+\texttt{ebank-bot} & \texttt{.\textbackslash mvnw.cmd -f ebank-bot\textbackslash pom.xml test} & 16 \\
+\texttt{angular-front} & \texttt{npx ng test --watch=false} (dans \texttt{angular-front}) & 30 \\
+\bottomrule
+\end{longtable}
+
+Notes :
+\begin{itemize}
+  \item Les modules \texttt{customer-service}, \texttt{ebank-service} et \texttt{ebank-bot}
+        compilent en \texttt{release 21} : définir \texttt{JAVA\_HOME} vers un JDK 21+ si le
+        JDK par défaut est 17.
+  \item Les tests utilisent des jetons simulés et un \texttt{JwtDecoder} de test : ils ne
+        nécessitent ni Keycloak ni Kafka en marche.
+  \item Les tests d'intégration de \texttt{credit-service} et \texttt{notification-service}
+        démarrent un Kafka embarqué et peuvent prendre environ une minute.
+  \item Les tests d'observabilité vérifient notamment la génération et la reprise de
+        \texttt{X-Trace-Id}, les en-têtes MCP, les réponses 503 UTF-8 avec \texttt{Retry-After},
+        le message client et la référence technique.
+\end{itemize}
+
+% =============================================================================
+\section{Dépannage}
+% =============================================================================
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{5.4cm} >{\raggedright\arraybackslash}p{9.8cm}}
+\toprule
+\textbf{Symptôme} & \textbf{Cause probable / solution} \\
+\midrule
+\texttt{Port 8059 was already in use} & Une autre instance de \texttt{credit-service} tourne encore (souvent lancée par Maven après le script d'observabilité). Arrêter le processus à l'écoute sur \texttt{8059} avant de relancer depuis IntelliJ. \\
+\texttt{Erreur bot: Failed to generate content} & Clé Gemini absente ou expirée, quota \texttt{429} ou modèle indisponible. Vérifier \texttt{GEMINI\_API\_KEY} et essayer un autre modèle, par exemple \texttt{gemini-3.1-flash-lite-preview}. Le quota gratuit est par modèle et par jour. \\
+Le bot reste bloqué plusieurs minutes puis timeout & Le modèle par défaut ne répond pas. Ajouter \path{SPRING_AI_GOOGLE_GENAI_CHAT_OPTIONS_MODEL=gemini-3.1-flash-lite-preview} dans la configuration d'exécution d'\texttt{EbankBotApplication}. \\
+\texttt{MCP session with server terminated} & L'ancienne session MCP du bot pointe vers un serveur redémarré. L'erreur est traduite en 503 convivial ; réessayer après quelques secondes ou redémarrer \texttt{ebank-bot}. \\
+\texttt{Table "CUSTOMER" not found (this database is empty)} & Base H2 en mémoire vidée après recyclage des connexions. Vérifier \texttt{DB\_CLOSE\_DELAY=-1} dans l'URL H2 puis redémarrer le service concerné. \\
+HTTP \texttt{500} au lieu de \texttt{503} pendant la panne & Vérifier \texttt{spring.ai.tools.throw-exception-on-error=true} dans \texttt{ebank-bot}, redémarrer le bot et consulter les lignes \texttt{MCP tool call failed} ou \texttt{Unhandled error}. \\
+\texttt{401} sur les API alors que le login Angular fonctionne & Keycloak n'était pas prêt au démarrage du service ou l'URI d'émetteur diffère (\texttt{localhost} vs \texttt{127.0.0.1}). Vérifier \texttt{KEYCLOAK\_ISSUER\_URI} et redémarrer les services. \\
+\texttt{403} sur \texttt{/customers}, \texttt{/accounts} avec un CLIENT & Comportement attendu : ces ressources sont réservées au \texttt{CONSEILLER}. \\
+Rôles absents ou client \texttt{ebank-bot} inconnu & Realm importé avant l'ajout de \texttt{BOT}/du client technique. Recréer les conteneurs : \texttt{docker compose down} puis \texttt{docker compose up -d}. \\
+\texttt{ebank-bot} ne démarre pas & Vérifier \texttt{GEMINI\_API\_KEY}, \texttt{TELEGRAM\_TOKEN}, le secret \texttt{EBANK\_BOT\_CLIENT\_SECRET} et un JDK 21+. \\
+Compilation : \texttt{release version 21 not supported} & Utiliser un JDK 21+ pour \texttt{customer-service}, \texttt{ebank-service} et \texttt{ebank-bot} (\texttt{JAVA\_HOME}). \\
+Le bot ne peut pas appeler les serveurs MCP (\texttt{401}/\texttt{403}) & Le client \texttt{ebank-bot} doit avoir \texttt{serviceAccountsEnabled=true} et le compte technique le rôle \texttt{BOT}. Vérifier \texttt{KEYCLOAK\_TOKEN\_URI}, le client et le secret. \\
+Le script d'observabilité signale le traceId absent des logs & Les services tournent depuis IntelliJ : les logs sont dans les consoles Run. Utiliser \texttt{-SkipLogCheck} et rechercher le traceId manuellement dans chaque console, ou rediriger les sorties vers les fichiers attendus. \\
+Erreur de corrélation des logs après redémarrage de crédit & Les logs du service redémarré par le script sont dans \path{%TEMP%\ebank-observability\credit-service-restart.log}. Pour enchaîner : \path{-CreditLog "$env:TEMP\ebank-observability\credit-service-restart.log"}. \\
+\bottomrule
+\end{longtable}
+
+% =============================================================================
+\section*{Ressources}
+\addcontentsline{toc}{section}{Ressources}
+% =============================================================================
+
+\begin{itemize}
+  \item \texttt{README.md} --- présentation générale et liens utiles.
+  \item \texttt{SECURITY.md} --- sécurité OAuth2/OIDC, comptes, matrice des droits, tests et dépannage.
+  \item \texttt{OBSERVABILITY.md} --- chaîne de trace, logs, simulation de panne et dépannage.
+  \item \texttt{docker-compose.yml} --- Kafka 3.9 et Keycloak 26.
+  \item \texttt{keycloak/ebank-realm.json} --- realm \texttt{ebank} importé au démarrage.
+  \item \texttt{scripts/demo-security.ps1} --- démonstration automatisée de la sécurité API.
+  \item \texttt{scripts/demo-observability.ps1} --- démonstration de traçabilité et de panne simulée.
+\end{itemize}
+
+\end{document}

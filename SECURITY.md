@@ -48,7 +48,7 @@ Principes retenus :
 | `discovery-service` | `8761` | Annuaire Eureka (non sécurisé, usage interne) |
 | `gateway-service` | `9999` | Resource server réactif, validation JWT, CORS, règle `/EBANK-BOT/**` |
 | `customer-service` | `8056` | Resource server, propriété clients et liaisons Telegram, serveur MCP |
-| `ebank-service` | `8057` | Resource server, serveur MCP, propagation du Bearer via Feign |
+| `ebank-service` | `8057` | Resource server, serveur MCP, comptes réservés au `CONSEILLER`, propagation du Bearer via Feign |
 | `credit-service` | `8059` | Resource server, règles de propriété et de traitement des crédits, serveur MCP |
 | `ebank-bot` | `8060` | Client technique Keycloak sortant, resource server entrant, client MCP |
 | `notification-service` | `8061` | Resource server, propriété des notifications |
@@ -119,17 +119,18 @@ Origines CORS autorisées : `http://localhost:4200` et `http://127.0.0.1:4200` u
 
 | Endpoint | Anonyme | CLIENT | CONSEILLER | BOT |
 |---|---|---|---|---|
-| `GET /notifications` (toutes / `?customerId=`) | — | — | ✅ | — |
-| `GET /notifications/customer/{customerId}` | — | propre | ✅ | — |
-| `GET /notifications/customer/{customerId}/unread-count` | — | propre | ✅ | — |
-| `PUT /notifications/{id}/read` | — | propre | ✅ | — |
-| `PUT /notifications/customer/{customerId}/read-all` | — | propre | ✅ | — |
+| `GET /notifications` (toutes / `?customerId=`) | — | — | ✅ (nouvelles demandes, audience `CONSEILLER`) | — |
+| `GET /notifications/customer/{customerId}` | — | propre (décisions acceptées/refusées, audience `CLIENT`) | ✅ (nouvelles demandes du client, audience `CONSEILLER`) | — |
+| `GET /notifications/customer/{customerId}/unread-count` | — | propre (audience `CLIENT`) | ✅ (audience `CONSEILLER`) | — |
+| `PUT /notifications/{id}/read` | — | propre et audience `CLIENT` | ✅ et audience `CONSEILLER` | — |
+| `PUT /notifications/customer/{customerId}/read-all` | — | propre (audience `CLIENT`) | ✅ (audience `CONSEILLER`) | — |
+| `PUT /notifications/read-all` | — | — | ✅ (toutes les nouvelles demandes) | — |
 
 ### `ebank-service`
 
 | Endpoint | Anonyme | CLIENT | CONSEILLER | BOT |
 |---|---|---|---|---|
-| `GET /accounts`, `GET /accounts/{id}`, `POST /account` | — | ✅ | ✅ | — |
+| `GET /accounts`, `GET /accounts/{id}`, `POST /account` | — | — | ✅ | — |
 | `/mcp`, `/mcp/**` | — | — | — | ✅ |
 
 ### `ebank-bot`
@@ -223,18 +224,23 @@ Ouvrir `http://localhost:4200` : redirection automatique vers la page de connexi
 ## 6. Démonstration navigateur
 
 1. **Connexion `mohammed` / `client123`** (`CLIENT`, `customer_id=1`).
-   - La navbar n'affiche ni `Clients` ni `Conseiller`.
-   - Aller manuellement sur `/customers` ou `/advisor` redirige vers `/forbidden`.
+   - La navbar n'affiche ni `Accounts`, ni `Clients`, ni `Conseiller`.
+   - Aller manuellement sur `/accounts`, `/customers` ou `/advisor` redirige vers sa page d'accueil (`/credits`).
    - `Credits` : la page utilise le `customer_id` du jeton (pas de `GET /customers`) et permet de
      déposer une demande et de consulter uniquement ses propres demandes.
-   - `Accounts`, `Notifications`, `Telegram`, `Bot` sont accessibles.
+   - `Notifications` affiche uniquement les décisions (acceptée ou refusée) du conseiller sur
+     ses propres demandes (jamais les notifications de création, réservées au conseiller).
+   - `Telegram` et `Bot` sont accessibles.
+   - Un appel direct à `GET /accounts` avec son jeton est refusé (`403`).
 2. **Connexion `imane` / `client123`** (`CLIENT`, `customer_id=2`).
    - Ne voit aucune demande de crédit ni notification de `mohammed`.
 3. **Connexion `conseiller` / `conseiller123`** (`CONSEILLER`).
-   - Accès à `Clients`, `Conseiller` (dashboard), à toutes les demandes et notifications.
+   - Accès à `Accounts`, `Clients`, `Conseiller` (dashboard), à toutes les demandes et notifications.
+   - `Notifications` affiche les notifications de **nouvelle demande de crédit** créée par les
+     clients (audience `CONSEILLER`), pas les décisions destinées aux clients.
    - Ne peut pas déposer de demande de crédit (`POST /credits` renvoie `403`).
    - Peut accepter/refuser une demande ; la décision déclenche un événement Kafka consommé par
-     `notification-service`, visible côté client dans `Notifications`.
+     `notification-service` : le client reçoit alors une notification d'acceptation ou de refus.
 4. **Chatbot** : avec un utilisateur `CLIENT` ou `CONSEILLER`, le chat passe par la Gateway
    (`/EBANK-BOT/**`) puis `ebank-bot`. Celui-ci s'authentifie auprès de Keycloak avec son compte
    technique `BOT` pour appeler les serveurs MCP et vérifier les liaisons Telegram.
@@ -257,10 +263,11 @@ Le script :
 1. obtient des jetons `CLIENT` (`mohammed`), `CONSEILLER` et `BOT` (`client_credentials`) auprès de Keycloak ;
 2. vérifie l'authentification et les refus d'accès du gateway (le CORS est couvert par les tests automatisés du gateway) ;
 3. vérifie les règles de crédit (création pour soi, refus pour autrui, acceptation par le conseiller) ;
-4. vérifie la propriété des fiches clients et des notifications ;
-5. vérifie que le jeton `BOT` est refusé sur `/chat`, `/telegram/**` et `/EBANK-BOT/**` ;
-6. vérifie que seuls les jetons `BOT` accèdent aux endpoints `/mcp` des serveurs MCP ;
-7. affiche un récapitulatif `OK` / `FAIL` et renvoie le code de sortie `1` en cas d'échec.
+4. vérifie que la liste des comptes bancaires est réservée au `CONSEILLER` (`403` pour un `CLIENT`) ;
+5. vérifie la propriété des fiches clients et des notifications ;
+6. vérifie que le jeton `BOT` est refusé sur `/chat`, `/telegram/**` et `/EBANK-BOT/**` ;
+7. vérifie que seuls les jetons `BOT` accèdent aux endpoints `/mcp` des serveurs MCP ;
+8. affiche un récapitulatif `OK` / `FAIL` et renvoie le code de sortie `1` en cas d'échec.
 
 > Le script crée une demande de crédit puis l'accepte : cela alimente aussi l'événement Kafka
 > de notification. Relancer les services réinitialise les bases H2 en mémoire.
@@ -283,13 +290,13 @@ Invoke-WebRequest -Uri "http://localhost:9999/credits/customer/2" -Headers @{ Au
 
 | Module | Commande | Tests |
 |---|---|---|
-| `credit-service` | `.\mvnw.cmd -f credit-service\pom.xml test` | 11 tests (dont propriété et rôles crédits) |
-| `gateway-service` | `.\mvnw.cmd -f gateway-service\pom.xml test` | 9 tests (JWT, CORS, `/EBANK-BOT/**`) |
+| `credit-service` | `.\mvnw.cmd -f credit-service\pom.xml test` | 14 tests (dont propriété, rôles crédits et observabilité) |
+| `gateway-service` | `.\mvnw.cmd -f gateway-service\pom.xml test` | 12 tests (JWT, CORS, `/EBANK-BOT/**`, traçabilité `X-Trace-Id`) |
 | `customer-service` | `.\mvnw.cmd -f customer-service\pom.xml test` | 10 tests (clients, Telegram, BOT, MCP) |
-| `notification-service` | `.\mvnw.cmd -f notification-service\pom.xml test` | 6 tests (dont propriété notifications) |
-| `ebank-service` | `.\mvnw.cmd -f ebank-service\pom.xml test` | 7 tests (resource server, MCP, forward Feign) |
-| `ebank-bot` | `.\mvnw.cmd -f ebank-bot\pom.xml test` | 10 tests (token BOT, sécurisation entrante, Bearer sortant) |
-| `angular-front` | `npx ng test --watch=false` (dans `angular-front`) | 28 tests (auth, guards, interceptor, pages) |
+| `notification-service` | `.\mvnw.cmd -f notification-service\pom.xml test` | 7 tests (audience client/conseiller, idempotence, propriété) |
+| `ebank-service` | `.\mvnw.cmd -f ebank-service\pom.xml test` | 8 tests (resource server, comptes réservés au conseiller, MCP, forward Feign) |
+| `ebank-bot` | `.\mvnw.cmd -f ebank-bot\pom.xml test` | 16 tests (token BOT, sécurisation entrante, Bearer sortant, filtre de trace et réponse 503) |
+| `angular-front` | `npx ng test --watch=false` (dans `angular-front`) | 30 tests (auth, guards, interceptor, pages, notifications client/conseiller) |
 
 Notes :
 
@@ -330,3 +337,34 @@ Notes :
 | Erreur de compilation `release version 21 not supported` | Utiliser un JDK 21+ (`JAVA_HOME`) pour `customer-service`, `ebank-service`, `ebank-bot`. |
 | Le bot ne peut pas appeler les serveurs MCP (`401`/`403`) | Vérifier que `ebank-bot` obtient bien un jeton : `client_id=ebank-bot` et secret correspondent au realm ; le client doit avoir `serviceAccountsEnabled=true` et le compte technique le rôle `BOT`. |
 | `403` sur `GET /customers` avec un compte `CLIENT` | Comportement attendu : la liste de tous les clients est réservée au `CONSEILLER`. |
+| `403` sur `GET /accounts` ou `/accounts/{id}` avec un compte `CLIENT` | Comportement attendu : la liste et le détail des comptes (ainsi que leur création) sont réservés au `CONSEILLER`. Le `CLIENT` est redirigé vers `/credits` (sa page d'accueil) s'il tente d'ouvrir `/accounts`. |
+
+---
+
+## 11. Observabilité et corrélation des traces
+
+Le suivi d'un dépôt de crédit depuis le chatbot jusqu'à `credit-service` est assuré par un
+identifiant de trace (`X-Trace-Id`, complété par l'en-tête W3C `traceparent`) propagé par la
+gateway, `ebank-bot` (y compris les appels MCP via `BotMcpClientConfig`) et `credit-service`.
+Les logs des services portent `traceId=...` dans le MDC. En cas d'indisponibilité de
+`credit-service`, `ebank-bot` répond `503` au client avec un message clair et la référence
+technique, sans exposer l'erreur de transport.
+
+| Élément | Fichier |
+|---|---|
+| Guide complet (chaîne de trace, logs, simulation de panne, localisation, dépannage) | [`OBSERVABILITY.md`](OBSERVABILITY.md) |
+| Script de démonstration (dépôt suivi de bout en bout, panne simulée, corrélation des logs) | [`scripts/demo-observability.ps1`](scripts/demo-observability.ps1) |
+
+Commandes :
+
+```powershell
+# Scenario nominal : suivi d'un depot de credit dans gateway, ebank-bot et credit-service
+powershell -ExecutionPolicy Bypass -File .\scripts\demo-observability.ps1
+
+# Scenario de panne : arret de credit-service, reponse 503, localisation, redemarrage
+powershell -ExecutionPolicy Bypass -File .\scripts\demo-observability.ps1 -SimulateOutage
+```
+
+Tests ajoutés : `GatewayServiceApplicationTests` (génération/reprise de `X-Trace-Id`),
+`ebank-bot` `ObservabilityTests` (filtre, customizer MCP, 503 et message client) et
+`credit-service` `ObservabilityTests` (filtre de trace et MDC).

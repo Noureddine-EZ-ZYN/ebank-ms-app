@@ -1,0 +1,31 @@
+\babel@toc {french}{}\relax 
+\contentsline {section}{\numberline {1}Présentation de l'application}{2}{section.1}%
+\contentsline {subsection}{\numberline {1.1}Composants et ports}{2}{subsection.1.1}%
+\contentsline {subsection}{\numberline {1.2}Chaîne de traitement}{2}{subsection.1.2}%
+\contentsline {section}{\numberline {2}Prérequis}{2}{section.2}%
+\contentsline {section}{\numberline {3}Configuration}{3}{section.3}%
+\contentsline {subsection}{\numberline {3.1}Docker Compose : Kafka et Keycloak}{3}{subsection.3.1}%
+\contentsline {subsection}{\numberline {3.2}Configuration Kafka}{3}{subsection.3.2}%
+\contentsline {subsection}{\numberline {3.3}Keycloak, OIDC et rôles}{4}{subsection.3.3}%
+\contentsline {subsection}{\numberline {3.4}Variables d'environnement}{5}{subsection.3.4}%
+\contentsline {subsection}{\numberline {3.5}Bases H2 en mémoire}{5}{subsection.3.5}%
+\contentsline {section}{\numberline {4}Comptes de démonstration}{5}{section.4}%
+\contentsline {subsection}{\numberline {4.1}Règles d'accès principales}{6}{subsection.4.1}%
+\contentsline {section}{\numberline {5}Lancement de l'application}{6}{section.5}%
+\contentsline {subsection}{\numberline {5.1}Étapes de lancement depuis la racine du dépôt}{6}{subsection.5.1}%
+\contentsline {section}{\numberline {6}Captures d'écran de l'application}{7}{section.6}%
+\contentsline {subsection}{\numberline {6.1}Authentification Keycloak et console d'administration}{8}{subsection.6.1}%
+\contentsline {subsection}{\numberline {6.2}Interface conseiller : comptes et clients}{9}{subsection.6.2}%
+\contentsline {subsection}{\numberline {6.3}Interface client : demande de crédit}{10}{subsection.6.3}%
+\contentsline {subsection}{\numberline {6.4}Liaison Telegram}{10}{subsection.6.4}%
+\contentsline {section}{\numberline {7}Scénarios de test}{11}{section.7}%
+\contentsline {subsection}{\numberline {7.1}Scénario 1 --- Vérification du démarrage}{11}{subsection.7.1}%
+\contentsline {subsection}{\numberline {7.2}Scénario 2 --- Authentification, rôles et isolation}{12}{subsection.7.2}%
+\contentsline {subsection}{\numberline {7.3}Scénario 3 --- Demande de crédit depuis Angular et notifications}{12}{subsection.7.3}%
+\contentsline {subsection}{\numberline {7.4}Scénario 4 --- Demande de crédit via le chatbot Angular}{13}{subsection.7.4}%
+\contentsline {subsection}{\numberline {7.5}Scénario 5 --- Liaison Telegram et demande de crédit via Telegram}{15}{subsection.7.5}%
+\contentsline {subsection}{\numberline {7.6}Scénario 6 --- Observabilité et simulation d'indisponibilité}{18}{subsection.7.6}%
+\contentsline {subsection}{\numberline {7.7}Scénario 7 --- Sécurité API automatisée}{21}{subsection.7.7}%
+\contentsline {subsection}{\numberline {7.8}Scénario 8 --- Tests automatisés}{21}{subsection.7.8}%
+\contentsline {section}{\numberline {8}Dépannage}{21}{section.8}%
+\contentsline {section}{Ressources}{22}{table.10}%

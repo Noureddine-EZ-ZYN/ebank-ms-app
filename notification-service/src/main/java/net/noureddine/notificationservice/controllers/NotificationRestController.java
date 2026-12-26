@@ -4,6 +4,7 @@ import net.noureddine.notificationservice.entities.Notification;
 import net.noureddine.notificationservice.security.JwtCustomerClaims;
 import net.noureddine.notificationservice.service.NotificationService;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -27,15 +28,17 @@ public class NotificationRestController {
         this.notificationService = notificationService;
     }
 
+    /**
+     * Boîte du conseiller : uniquement les notifications de nouvelles demandes
+     * de crédit créées (audience CONSEILLER).
+     */
     @GetMapping
     @PreAuthorize("hasRole('CONSEILLER')")
-    public List<Notification> getNotifications(@RequestParam(required = false) Long customerId,
-                                                @AuthenticationPrincipal Jwt jwt) {
+    public List<Notification> getNotifications(@RequestParam(required = false) Long customerId) {
         if (customerId == null) {
-            return notificationService.getAllNotifications();
+            return notificationService.getAdvisorNotifications();
         }
-        JwtCustomerClaims.ensureOwnerOrAdvisor(jwt, customerId);
-        return notificationService.getNotificationsForCustomer(customerId);
+        return notificationService.getAdvisorNotificationsForCustomer(customerId);
     }
 
     @GetMapping("/customer/{customerId}")
@@ -43,7 +46,10 @@ public class NotificationRestController {
     public List<Notification> getNotificationsForCustomer(@PathVariable Long customerId,
                                                            @AuthenticationPrincipal Jwt jwt) {
         JwtCustomerClaims.ensureOwnerOrAdvisor(jwt, customerId);
-        return notificationService.getNotificationsForCustomer(customerId);
+        if (JwtCustomerClaims.hasRealmRole(jwt, JwtCustomerClaims.ROLE_ADVISOR)) {
+            return notificationService.getAdvisorNotificationsForCustomer(customerId);
+        }
+        return notificationService.getClientNotifications(customerId);
     }
 
     @GetMapping("/customer/{customerId}/unread-count")
@@ -51,7 +57,17 @@ public class NotificationRestController {
     public Map<String, Long> getUnreadCount(@PathVariable Long customerId,
                                             @AuthenticationPrincipal Jwt jwt) {
         JwtCustomerClaims.ensureOwnerOrAdvisor(jwt, customerId);
-        return Map.of("unreadCount", notificationService.getUnreadCount(customerId));
+        long count = JwtCustomerClaims.hasRealmRole(jwt, JwtCustomerClaims.ROLE_ADVISOR)
+                ? notificationService.getAdvisorUnreadCountForCustomer(customerId)
+                : notificationService.getClientUnreadCount(customerId);
+        return Map.of("unreadCount", count);
+    }
+
+    @PutMapping("/read-all")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasRole('CONSEILLER')")
+    public void markAllAdvisorNotificationsAsRead() {
+        notificationService.markAllAdvisorNotificationsAsRead();
     }
 
     @PutMapping("/{id}/read")
@@ -59,7 +75,7 @@ public class NotificationRestController {
     public Notification markAsRead(@PathVariable String id,
                                    @AuthenticationPrincipal Jwt jwt) {
         Notification existing = notificationService.getNotificationById(id);
-        JwtCustomerClaims.ensureOwnerOrAdvisor(jwt, existing.getCustomerId());
+        ensureNotificationAccessible(jwt, existing);
         return notificationService.markAsRead(id);
     }
 
@@ -69,6 +85,24 @@ public class NotificationRestController {
     public void markAllAsRead(@PathVariable Long customerId,
                               @AuthenticationPrincipal Jwt jwt) {
         JwtCustomerClaims.ensureOwnerOrAdvisor(jwt, customerId);
-        notificationService.markAllAsRead(customerId);
+        String audience = JwtCustomerClaims.hasRealmRole(jwt, JwtCustomerClaims.ROLE_ADVISOR)
+                ? NotificationService.AUDIENCE_ADVISOR
+                : NotificationService.AUDIENCE_CLIENT;
+        notificationService.markAllAsRead(customerId, audience);
+    }
+
+    private void ensureNotificationAccessible(Jwt jwt, Notification notification) {
+        if (JwtCustomerClaims.hasRealmRole(jwt, JwtCustomerClaims.ROLE_ADVISOR)) {
+            if (!NotificationService.AUDIENCE_ADVISOR.equals(notification.getAudience())) {
+                throw new AccessDeniedException(
+                        "Cette notification est destinée au client, pas au conseiller.");
+            }
+            return;
+        }
+        JwtCustomerClaims.ensureOwnerOrAdvisor(jwt, notification.getCustomerId());
+        if (!NotificationService.AUDIENCE_CLIENT.equals(notification.getAudience())) {
+            throw new AccessDeniedException(
+                    "Cette notification est destinée au conseiller, pas au client.");
+        }
     }
 }

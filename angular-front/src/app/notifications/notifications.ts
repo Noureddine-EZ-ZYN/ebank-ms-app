@@ -1,7 +1,5 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
-import { Customer } from '../model/credit.model';
 import { CreditNotification } from '../model/notification.model';
 import { AuthSessionService } from '../services/auth-session';
 import { LoadingService } from '../services/loading';
@@ -10,7 +8,7 @@ import { NotificationApiService } from '../services/notification';
 export type NotificationFilter = 'ALL' | 'UNREAD' | 'PENDING' | 'ACCEPTED' | 'REJECTED';
 
 @Component({
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule],
   selector: 'app-notifications',
   styleUrl: './notifications.css',
   templateUrl: './notifications.html',
@@ -20,7 +18,6 @@ export class Notifications implements OnInit {
   public readonly authSession = inject(AuthSessionService);
   public readonly loadingService = inject(LoadingService);
 
-  readonly customers = signal<Customer[]>([]);
   readonly selectedCustomerId = signal<number>(1);
   readonly notifications = signal<CreditNotification[]>([]);
   readonly activeFilter = signal<NotificationFilter>('ALL');
@@ -28,11 +25,7 @@ export class Notifications implements OnInit {
   readonly busyId = signal<string | null>(null);
   readonly markingAll = signal<boolean>(false);
 
-  readonly selectedCustomer = computed(
-    () =>
-      this.customers().find((c) => c.id === this.selectedCustomerId()) ??
-      this.authSession.currentCustomer()
-  );
+  readonly selectedCustomer = computed(() => this.authSession.currentCustomer());
 
   readonly unreadCount = computed(
     () => this.notifications().filter((n) => !n.read).length
@@ -68,28 +61,25 @@ export class Notifications implements OnInit {
   });
 
   ngOnInit(): void {
+    if (this.authSession.isAdvisor()) {
+      // Le conseiller reçoit une notification à chaque nouvelle demande créée.
+      this.loadAdvisorNotifications();
+      return;
+    }
+
     const authenticated = this.authSession.currentCustomer();
     if (authenticated) {
       this.selectedCustomerId.set(authenticated.id);
     }
-    if (this.authSession.isAdvisor()) {
-      this.loadCustomers();
-    }
-    this.loadNotifications(this.selectedCustomerId());
-  }
-
-  onCustomerChange(customerId: number | string): void {
-    if (!this.authSession.isAdvisor()) return;
-
-    const parsedId = Number(customerId);
-    if (!Number.isFinite(parsedId) || parsedId <= 0) return;
-
-    this.selectedCustomerId.set(parsedId);
-    this.loadNotifications(parsedId);
+    this.loadClientNotifications(this.selectedCustomerId());
   }
 
   refresh(): void {
-    this.loadNotifications(this.selectedCustomerId());
+    if (this.authSession.isAdvisor()) {
+      this.loadAdvisorNotifications();
+    } else {
+      this.loadClientNotifications(this.selectedCustomerId());
+    }
   }
 
   markAsRead(notification: CreditNotification): void {
@@ -121,11 +111,14 @@ export class Notifications implements OnInit {
       return;
     }
 
-    const customerId = this.selectedCustomerId();
     this.markingAll.set(true);
     this.errorMessage.set(null);
 
-    this.notificationService.markAllAsRead(customerId).subscribe({
+    const request$ = this.authSession.isAdvisor()
+      ? this.notificationService.markAllAdvisorNotificationsAsRead()
+      : this.notificationService.markAllAsRead(this.selectedCustomerId());
+
+    request$.subscribe({
       next: () => {
         this.markingAll.set(false);
         const now = new Date().toISOString();
@@ -181,35 +174,27 @@ export class Notifications implements OnInit {
     }
   }
 
-  private loadCustomers(): void {
-    if (!this.authSession.isAdvisor()) {
-      return;
-    }
-    this.authSession.getCustomers().subscribe({
-      next: (list) => {
-        this.customers.set(list);
-        const authenticated = this.authSession.currentCustomer();
-        if (authenticated && list.some((c) => c.id === authenticated.id)) {
-          this.selectedCustomerId.set(authenticated.id);
-        } else if (list.length > 0 && !authenticated) {
-          this.selectedCustomerId.set(list[0].id);
-          this.loadNotifications(list[0].id);
-        }
-      },
-      error: () => {
-        // Fallback to manual customerId / authenticated id
+  private loadAdvisorNotifications(): void {
+    this.errorMessage.set(null);
+    this.notificationService.getAdvisorNotifications().subscribe({
+      next: (items) => this.notifications.set(items),
+      error: (err) => {
+        this.notifications.set([]);
+        this.errorMessage.set(
+          this.extractError(err, 'Impossible de charger les notifications des demandes de crédit.')
+        );
       },
     });
   }
 
-  private loadNotifications(customerId: number): void {
+  private loadClientNotifications(customerId: number): void {
     this.errorMessage.set(null);
     this.notificationService.getCustomerNotifications(customerId).subscribe({
       next: (items) => this.notifications.set(items),
       error: (err) => {
         this.notifications.set([]);
         this.errorMessage.set(
-          this.extractError(err, 'Impossible de charger les notifications du client.')
+          this.extractError(err, 'Impossible de charger vos notifications de crédit.')
         );
       },
     });

@@ -41,16 +41,28 @@ class EbankServiceApplicationTests {
     }
 
     @Test
-    void authenticatedClientCanListAccountsButCannotUseMcp() throws Exception {
+    void authenticatedClientCannotListAccountsNorUseMcp() throws Exception {
         mockMvc.perform(get("/accounts").with(clientJwt()))
-                .andExpect(status().isOk());
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/accounts/acc-1").with(clientJwt()))
+                .andExpect(status().isForbidden());
 
         mockMvc.perform(get("/mcp").with(clientJwt()))
                 .andExpect(status().isForbidden());
     }
 
     @Test
+    void advisorCanListAccounts() throws Exception {
+        mockMvc.perform(get("/accounts").with(advisorJwt()))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void botTechnicalTokenCanReachMcpEndpoint() throws Exception {
+        mockMvc.perform(get("/accounts").with(botJwt()))
+                .andExpect(status().isForbidden());
+
         String initializeRequest = """
                 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{
                   "protocolVersion":"2025-03-26","capabilities":{},
@@ -70,6 +82,14 @@ class EbankServiceApplicationTests {
                         .claim("preferred_username", "mohammed")
                         .claim("customer_id", 1L)
                         .claim("realm_access", Map.of("roles", List.of("CLIENT"))));
+    }
+
+    private static JwtRequestPostProcessor advisorJwt() {
+        return jwt()
+                .authorities(new SimpleGrantedAuthority("ROLE_CONSEILLER"))
+                .jwt(token -> token
+                        .claim("preferred_username", "conseiller")
+                        .claim("realm_access", Map.of("roles", List.of("CONSEILLER"))));
     }
 
     private static JwtRequestPostProcessor botJwt() {

@@ -3,6 +3,7 @@ package net.noureddine.ebankservice.controllers;
 
 import net.noureddine.ebankservice.entities.BankAccount;
 import net.noureddine.ebankservice.service.EbankService;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -15,16 +16,21 @@ public class EbankRestController {
         this.ebankService = ebankService;
     }
 
-@GetMapping("/accounts")
-    public List<BankAccount> getAllBankAccounts(){
+    @GetMapping("/accounts")
+    @PreAuthorize("hasRole('CONSEILLER')")
+    public List<BankAccount> getAllBankAccounts() {
         return ebankService.getAllBankAccounts();
     }
-@GetMapping("/accounts/{id}")
-    public BankAccount getBankAccountById(@PathVariable String id){
+
+    @GetMapping("/accounts/{id}")
+    @PreAuthorize("hasRole('CONSEILLER')")
+    public BankAccount getBankAccountById(@PathVariable String id) {
         return ebankService.getBankAccountById(id);
     }
+
     @PostMapping("/account")
-    public BankAccount save(@RequestBody BankAccount bankAccount){
+    @PreAuthorize("hasRole('CONSEILLER')")
+    public BankAccount save(@RequestBody BankAccount bankAccount) {
         return ebankService.save(bankAccount);
     }
 }

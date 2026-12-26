@@ -7,15 +7,15 @@
     <div class="collapse navbar-collapse" id="navbarSupportedContent">
       <ul class="navbar-nav me-auto mb-2 mb-lg-0">
         @if (authSession.isAuthenticated()) {
-          <li class="nav-item">
-            <a class="nav-link" routerLink="/accounts" routerLinkActive="active">Accounts</a>
-          </li>
           @if (authSession.isClient()) {
             <li class="nav-item">
               <a class="nav-link" routerLink="/credits" routerLinkActive="active">Credits</a>
             </li>
           }
           @if (authSession.isAdvisor()) {
+            <li class="nav-item">
+              <a class="nav-link" routerLink="/accounts" routerLinkActive="active">Accounts</a>
+            </li>
             <li class="nav-item">
               <a class="nav-link" routerLink="/customers" routerLinkActive="active">Clients</a>
             </li>

@@ -60,7 +60,7 @@ class NotificationServiceApplicationTests {
     }
 
     @Test
-    void consumesCreationAndDecisionEventsFromKafkaAndDeduplicates() throws Exception {
+    void creationNotifiesAdvisorAndDecisionNotifiesClient() throws Exception {
         Map<String, Object> producerProps = KafkaTestUtils.producerProps(embeddedKafkaBroker);
         producerProps.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
         producerProps.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
@@ -117,38 +117,49 @@ class NotificationServiceApplicationTests {
         }
         Thread.sleep(800);
 
-        List<Notification> saved = notificationService.getNotificationsForCustomer(1L);
-        assertEquals(2, saved.size());
         assertEquals(2L, notificationRepository.count());
 
-        assertTrue(saved.stream().anyMatch(n ->
-                createdEventId.equals(n.getEventId())
-                        && "PENDING".equals(n.getDecisionStatus())
-                        && "TELEGRAM".equals(n.getChannel())
-                        && "Demande de crédit créée".equals(n.getTitle())));
-
-        Notification decisionNotification = saved.stream()
-                .filter(n -> decisionEventId.equals(n.getEventId()))
-                .findFirst()
-                .orElseThrow();
+        // Le client ne reçoit que la décision, pas la création de sa demande.
+        List<Notification> clientNotifications = notificationService.getClientNotifications(1L);
+        assertEquals(1, clientNotifications.size());
+        Notification decisionNotification = clientNotifications.get(0);
+        assertEquals(decisionEventId, decisionNotification.getEventId());
+        assertEquals(NotificationService.AUDIENCE_CLIENT, decisionNotification.getAudience());
         assertEquals(requestId, decisionNotification.getCreditRequestId());
         assertEquals("ACCEPTED", decisionNotification.getDecisionStatus());
+        assertEquals("Demande de crédit acceptée", decisionNotification.getTitle());
         assertFalse(decisionNotification.isRead());
         assertTrue(decisionNotification.getMessage().contains(requestId));
         assertTrue(decisionNotification.getMessage().contains("Dossier approuvé"));
-        assertEquals(2L, notificationService.getUnreadCount(1L));
 
-        // Direct duplicate invocation is also idempotent and marks read cleanly
+        // Le conseiller reçoit la création de la demande, pas la décision du client.
+        List<Notification> advisorNotifications = notificationService.getAdvisorNotifications();
+        assertEquals(1, advisorNotifications.size());
+        Notification createdNotification = advisorNotifications.get(0);
+        assertEquals(createdEventId, createdNotification.getEventId());
+        assertEquals(NotificationService.AUDIENCE_ADVISOR, createdNotification.getAudience());
+        assertEquals("PENDING", createdNotification.getDecisionStatus());
+        assertEquals("TELEGRAM", createdNotification.getChannel());
+        assertEquals("Nouvelle demande de crédit", createdNotification.getTitle());
+        assertTrue(createdNotification.getMessage().contains(requestId));
+        assertTrue(createdNotification.getMessage().contains("client #1"));
+        assertEquals(1, notificationService.getAdvisorNotificationsForCustomer(1L).size());
+
+        assertEquals(1L, notificationService.getClientUnreadCount(1L));
+        assertEquals(1L, notificationService.getAdvisorUnreadCountForCustomer(1L));
+
+        // Direct duplicate invocation stays idempotent.
         notificationService.handleCreditEvent(decisionEvent);
         assertEquals(2L, notificationRepository.count());
 
         Notification markedRead = notificationService.markAsRead(decisionNotification.getId());
         assertTrue(markedRead.isRead());
-        assertEquals(1L, notificationService.getUnreadCount(1L));
+        assertEquals(0L, notificationService.getClientUnreadCount(1L));
+        assertEquals(1L, notificationService.getAdvisorUnreadCountForCustomer(1L));
     }
 
     @Test
-    void handlesRejectedDecisionAndSkipsSystemSeedEvents() {
+    void rejectedDecisionNotifiesClientAndSkipsSystemSeedEvents() {
         CreditDecisionEvent systemSeed = new CreditDecisionEvent(
                 UUID.randomUUID().toString(),
                 "CREDIT_CREATED",
@@ -184,6 +195,11 @@ class NotificationServiceApplicationTests {
         );
         assertTrue(notificationService.handleCreditEvent(angularCreated).isPresent());
         assertTrue(notificationService.handleCreditEvent(angularCreated).isPresent());
+        assertEquals(1L, notificationRepository.count());
+        assertTrue(notificationService.getClientNotifications(2L).isEmpty());
+        assertEquals(1, notificationService.getAdvisorNotifications().size());
+        assertEquals("Nouvelle demande de crédit",
+                notificationService.getAdvisorNotifications().get(0).getTitle());
 
         String rejectEventId = UUID.randomUUID().toString();
         String rejectRequestId = UUID.randomUUID().toString();
@@ -205,7 +221,28 @@ class NotificationServiceApplicationTests {
         assertTrue(notificationService.handleCreditEvent(rejected).isPresent());
         assertTrue(notificationService.handleCreditEvent(rejected).isPresent());
         assertEquals(2L, notificationRepository.count());
-        assertTrue(notificationService.getNotificationsForCustomer(2L).stream()
-                .anyMatch(n -> "Demande de crédit refusée".equals(n.getTitle())));
+
+        List<Notification> clientNotifications = notificationService.getClientNotifications(2L);
+        assertEquals(1, clientNotifications.size());
+        Notification rejectedNotification = clientNotifications.get(0);
+        assertEquals(rejectEventId, rejectedNotification.getEventId());
+        assertEquals("Demande de crédit refusée", rejectedNotification.getTitle());
+        assertTrue(rejectedNotification.getMessage().contains("refusée"));
+        assertTrue(rejectedNotification.getMessage().contains("Revenu insuffisant"));
+
+        // La création reste uniquement dans la boîte du conseiller.
+        List<Notification> advisorNotifications = notificationService.getAdvisorNotifications();
+        assertEquals(1, advisorNotifications.size());
+        assertEquals(angularCreated.eventId(), advisorNotifications.get(0).getEventId());
+
+        assertEquals(1L, notificationService.getClientUnreadCount(2L));
+        assertEquals(1L, notificationService.getAdvisorUnreadCountForCustomer(2L));
+
+        notificationService.markAllAsRead(2L, NotificationService.AUDIENCE_CLIENT);
+        assertEquals(0L, notificationService.getClientUnreadCount(2L));
+        assertEquals(1L, notificationService.getAdvisorUnreadCountForCustomer(2L));
+
+        notificationService.markAllAdvisorNotificationsAsRead();
+        assertEquals(0L, notificationService.getAdvisorUnreadCountForCustomer(2L));
     }
 }

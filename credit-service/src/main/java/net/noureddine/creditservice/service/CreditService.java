@@ -7,6 +7,8 @@ import net.noureddine.creditservice.events.CreditEvent;
 import net.noureddine.creditservice.exceptions.CreditRequestAlreadyProcessedException;
 import net.noureddine.creditservice.exceptions.CreditRequestNotFoundException;
 import net.noureddine.creditservice.repository.CreditRequestRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springaicommunity.mcp.annotation.McpTool;
 import org.springaicommunity.mcp.annotation.McpToolParam;
 import org.springframework.beans.factory.annotation.Value;
@@ -22,6 +24,8 @@ import java.util.UUID;
 
 @Service
 public class CreditService {
+    private static final Logger log = LoggerFactory.getLogger(CreditService.class);
+
     private final CreditRequestRepository creditRequestRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final String creditCreatedTopic;
@@ -99,12 +103,17 @@ public class CreditService {
 
     @Transactional
     public CreditRequest createCreditRequest(CreditRequest creditRequest, String channel) {
+        log.info("Credit request received customerId={} amount={} durationMonths={} type={} channel={}",
+                creditRequest.getCustomerId(), creditRequest.getAmount(),
+                creditRequest.getDurationMonths(), creditRequest.getType(), channel);
         creditRequest.setId(UUID.randomUUID().toString());
         creditRequest.setStatus(CreditStatus.PENDING);
         creditRequest.setCreatedAt(LocalDateTime.now());
         creditRequest.setDecisionAt(null);
         creditRequest.setDecisionComment(null);
         CreditRequest saved = creditRequestRepository.saveAndFlush(creditRequest);
+        log.info("Credit request saved id={} customerId={} status={}",
+                saved.getId(), saved.getCustomerId(), saved.getStatus());
         eventPublisher.publishEvent(new CreditDomainEvent(
                 creditCreatedTopic,
                 CreditEvent.created(saved, channel)
@@ -131,6 +140,8 @@ public class CreditService {
         creditRequest.setDecisionAt(LocalDateTime.now());
         creditRequest.setDecisionComment(comment == null || comment.isBlank() ? null : comment.trim());
         CreditRequest saved = creditRequestRepository.saveAndFlush(creditRequest);
+        log.info("Credit request processed id={} customerId={} status={}",
+                saved.getId(), saved.getCustomerId(), saved.getStatus());
         eventPublisher.publishEvent(new CreditDomainEvent(
                 creditDecisionTopic,
                 CreditEvent.decided(saved)
